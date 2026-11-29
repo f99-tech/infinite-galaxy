@@ -1,0 +1,3617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>INFINITE GALAXY // GPU COSMOS ENGINE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #020308; color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+    }
+    canvas#gl-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0;
+    }
+    .font-display { font-family: 'Orbitron', sans-serif; }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+    .glass-panel {
+      background: rgba(6, 10, 20, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .glass-btn {
+      background: rgba(14, 23, 42, 0.8);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      transition: all 0.16s ease;
+    }
+    .glass-btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(125, 211, 252, 0.75);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.3);
+    }
+    .glass-btn.active {
+      background: rgba(14, 165, 233, 0.32);
+      border-color: #38bdf8;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.45);
+    }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      height: 4px; background: rgba(56, 189, 248, 0.25); border-radius: 999px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #38bdf8; cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+    }
+    .custom-scroll::-webkit-scrollbar { width: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(56,189,248,0.35); border-radius: 4px; }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 0.75; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+    .reticle-ring { animation: pulseGlow 2.4s infinite ease-in-out; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+
+  <!-- Intro Cinematic Banner -->
+  <div id="intro-overlay" class="fixed inset-0 z-30 pointer-events-none flex flex-col items-center justify-between py-12 px-6 transition-opacity duration-1000">
+    <div class="text-center">
+      <div class="text-xs tracking-[0.45em] text-sky-400/80 uppercase font-mono-code mb-2">Procedural GPU Cosmos Simulation</div>
+      <h1 class="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-widest text-white drop-shadow-[0_0_24px_rgba(56,189,248,0.55)]">
+        INFINITE GALAXY
+      </h1>
+      <div id="intro-galaxy-name" class="font-mono-code text-sm sm:text-base text-sky-300/90 mt-2 tracking-widest"></div>
+    </div>
+    <div class="glass-panel rounded-full px-5 py-2 text-xs font-mono-code text-sky-200/90 tracking-wider pointer-events-auto cursor-pointer" id="skip-intro-btn">
+      APPROACHING GALACTIC DISK &bull; CLICK OR PRESS SPACE TO TAKE HELM
+    </div>
+  </div>
+
+  <!-- Directional Radar / Edge Compass Canvas -->
+  <canvas id="radar-overlay" class="fixed inset-0 z-10 pointer-events-none"></canvas>
+
+  <!-- Selection / Hover Reticle -->
+  <div id="target-reticle" class="fixed z-10 pointer-events-none hidden -translate-x-1/2 -translate-y-1/2">
+    <div class="w-12 h-12 rounded-full border border-sky-400/80 reticle-ring flex items-center justify-center">
+      <div class="w-1.5 h-1.5 rounded-full bg-sky-300"></div>
+    </div>
+    <div id="reticle-label" class="mt-1 text-center whitespace-nowrap font-mono-code text-[11px] text-sky-200 bg-slate-950/75 px-2 py-0.5 rounded border border-sky-400/30"></div>
+  </div>
+
+  <!-- Main HUD Container (Toggleable with H) -->
+  <div id="hud-root" class="fixed inset-0 z-20 pointer-events-none p-3 sm:p-4 flex flex-col justify-between transition-opacity duration-300">
+    <!-- Top Bar -->
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <!-- Top-Left Telemetry & Seed -->
+      <div class="glass-panel rounded-xl p-3 pointer-events-auto max-w-full">
+        <div class="flex items-center gap-3 mb-2">
+          <span class="font-display font-bold text-sm tracking-wider text-sky-300">COSMOS // GPU</span>
+          <span id="hud-preset-badge" class="px-2 py-0.5 rounded text-[10px] font-mono-code font-bold uppercase bg-sky-500/20 text-sky-300 border border-sky-400/40">HIGH</span>
+          <span id="hud-mode-badge" class="px-2 py-0.5 rounded text-[10px] font-mono-code uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">FREE FLIGHT</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 text-[11px] font-mono-code">
+          <div><span class="text-slate-400">FPS:</span> <span id="stat-fps" class="text-emerald-400 font-bold">60</span></div>
+          <div><span class="text-slate-400">FRAME:</span> <span id="stat-ms" class="text-sky-200">16.6ms</span></div>
+          <div><span class="text-slate-400">STARS:</span> <span id="stat-stars" class="text-amber-300">1.50M</span></div>
+          <div><span class="text-slate-400">SCALE:</span> <span id="stat-scale" class="text-purple-300">1.00x</span></div>
+        </div>
+        <div class="mt-1.5 pt-1.5 border-t border-slate-700/60 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono-code text-slate-300">
+          <div class="truncate max-w-[230px]" id="stat-gpu" title="Detected GPU">GPU: WebGL2 High-Perf</div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400">SEED:</span>
+            <span id="stat-seed" class="text-sky-300 font-bold">42077</span>
+            <button id="btn-new-universe" class="glass-btn px-2 py-0.5 rounded text-[10px] text-sky-200 font-semibold cursor-pointer">New Universe</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Right Quick Actions & Quality Selector -->
+      <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+        <select id="quality-select" class="glass-panel rounded-lg px-2.5 py-2 text-xs font-mono-code text-sky-100 outline-none cursor-pointer">
+          <option value="low" class="bg-slate-900">1: LOW (50K)</option>
+          <option value="medium" class="bg-slate-900">2: MEDIUM (300K)</option>
+          <option value="high" selected class="bg-slate-900">3: HIGH (1.5M)</option>
+          <option value="ultra" class="bg-slate-900">4: ULTRA (5.0M)</option>
+          <option value="insane" class="bg-slate-900">5: INSANE (15M+)</option>
+          <option value="custom" class="bg-slate-900">CUSTOM</option>
+        </select>
+        <button id="btn-custom-panel" class="glass-btn rounded-lg px-2.5 py-2 text-xs font-mono-code cursor-pointer">Tune</button>
+        <button id="btn-collision" class="glass-btn rounded-lg px-2.5 py-2 text-xs font-mono-code cursor-pointer" title="GPGPU N-Body Galaxy Merger">Collision</button>
+        <button id="btn-autopilot" class="glass-btn rounded-lg px-2.5 py-2 text-xs font-mono-code cursor-pointer" title="Cinematic Drone Tour (C)">Autopilot [C]</button>
+        <button id="btn-map" class="glass-btn rounded-lg px-2.5 py-2 text-xs font-mono-code cursor-pointer" title="Galactic Map (M)">Map [M]</button>
+        <button id="btn-photo" class="glass-btn rounded-lg px-2.5 py-2 text-xs font-mono-code cursor-pointer" title="Photo Mode (P)">Photo [P]</button>
+        <button id="btn-benchmark" class="glass-btn rounded-lg px-2.5 py-2 text-xs font-mono-code cursor-pointer" title="60s GPU Benchmark">Bench</button>
+        <button id="btn-audio" class="glass-btn rounded-lg px-2.5 py-2 text-xs font-mono-code cursor-pointer" title="Toggle WebAudio">Audio: OFF</button>
+      </div>
+    </div>
+
+    <!-- Middle Side Panels (Object Inspector + Discovery Log + Custom GPU Settings) -->
+    <div class="flex justify-between items-start gap-3 my-auto pointer-events-none">
+      <!-- Left: Selected / Hovered Object Card & Discovery Log -->
+      <div class="flex flex-col gap-2.5 w-72 max-w-[85vw]">
+        <div id="object-card" class="glass-panel rounded-xl p-3.5 pointer-events-auto hidden">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div id="obj-type" class="text-[10px] font-mono-code uppercase tracking-wider text-sky-400">G2V MAIN SEQUENCE STAR</div>
+              <h2 id="obj-name" class="font-display font-bold text-base text-white leading-tight mt-0.5">Aurelia Prime</h2>
+            </div>
+            <button id="btn-close-card" class="text-slate-400 hover:text-white text-xs px-1.5 py-0.5 cursor-pointer">&times;</button>
+          </div>
+          <p id="obj-desc" class="text-[11px] text-slate-300 mt-1.5 leading-relaxed"></p>
+          <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2 border-t border-slate-700/60 text-[11px] font-mono-code">
+            <div><span class="text-slate-400 block text-[9px]">TEMP / ENERGY</span><span id="obj-temp" class="text-amber-300">5,780 K</span></div>
+            <div><span class="text-slate-400 block text-[9px]">RADIUS / SCALE</span><span id="obj-size" class="text-sky-200">1.04 R☉</span></div>
+            <div><span class="text-slate-400 block text-[9px]">SATELLITES</span><span id="obj-moons" class="text-emerald-300">6 Planets</span></div>
+            <div><span class="text-slate-400 block text-[9px]">DISTANCE</span><span id="obj-dist" class="text-purple-300">12.4 kly</span></div>
+          </div>
+          <div class="mt-3 flex gap-2">
+            <button id="btn-fly-to" class="glass-btn active flex-1 py-1.5 rounded-lg text-xs font-mono-code font-semibold cursor-pointer">WARP / ORBIT</button>
+            <button id="btn-release-orbit" class="glass-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-code cursor-pointer">FREE</button>
+          </div>
+        </div>
+
+        <!-- Discovery Log -->
+        <div class="glass-panel rounded-xl p-3 pointer-events-auto">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-display font-bold tracking-wider text-sky-300">DISCOVERY LOG</span>
+            <span id="discovery-count" class="text-[10px] font-mono-code text-slate-400">0 / 8</span>
+          </div>
+          <div id="discovery-list" class="max-h-36 overflow-y-auto custom-scroll space-y-1 text-[11px] font-mono-code">
+            <div class="text-slate-400 text-[10px]">Explore or click objects to catalog anomalies...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Collapsible Custom Graphics / GPU Tuner Panel -->
+      <div id="custom-panel" class="glass-panel rounded-xl p-3.5 w-80 max-w-[90vw] pointer-events-auto hidden max-h-[68vh] overflow-y-auto custom-scroll">
+        <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-700/70">
+          <span class="font-display text-xs font-bold tracking-wider text-sky-300">GPU PIPELINE TUNER</span>
+          <button id="btn-close-custom" class="text-slate-400 hover:text-white text-sm cursor-pointer">&times;</button>
+        </div>
+        <div class="space-y-3 text-xs font-mono-code">
+          <div>
+            <div class="flex justify-between text-[11px] mb-1"><span>Galaxy Star Count</span><span id="val-stars" class="text-sky-300">1.50M</span></div>
+            <input id="sl-stars" type="range" min="50000" max="16000000" step="50000" value="1500000" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1"><span>Nebula Raymarch Steps</span><span id="val-steps" class="text-sky-300">48</span></div>
+            <input id="sl-steps" type="range" min="0" max="128" step="8" value="48" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1"><span>Render Resolution Scale</span><span id="val-rscale" class="text-sky-300">1.00x</span></div>
+            <input id="sl-rscale" type="range" min="0.5" max="1.75" step="0.05" value="1.0" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1"><span>HDR Bloom Strength</span><span id="val-bloom" class="text-sky-300">0.85</span></div>
+            <input id="sl-bloom" type="range" min="0" max="2.5" step="0.05" value="0.85" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1"><span>Dynamic Particles Limit</span><span id="val-particles" class="text-sky-300">100%</span></div>
+            <input id="sl-particles" type="range" min="0" max="1" step="0.1" value="1" class="w-full" />
+          </div>
+          <label class="flex items-center justify-between pt-1 cursor-pointer">
+            <span>Adaptive Resolution (60 FPS)</span>
+            <input id="chk-adaptive" type="checkbox" class="accent-sky-400 w-4 h-4" />
+          </label>
+          <div class="pt-2 border-t border-slate-700/70 grid grid-cols-2 gap-1.5 text-[11px]">
+            <label class="flex items-center gap-1.5 cursor-pointer"><input id="tog-nebulae" type="checkbox" checked class="accent-sky-400">Vol. Nebulae</label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input id="tog-postfx" type="checkbox" checked class="accent-sky-400">HDR Post-FX</label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input id="tog-blackhole" type="checkbox" checked class="accent-sky-400">Black Hole</label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input id="tog-lensing" type="checkbox" checked class="accent-sky-400">Grav. Lensing</label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input id="tog-fleets" type="checkbox" checked class="accent-sky-400">Fleets & Station</label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input id="tog-asteroids" type="checkbox" checked class="accent-sky-400">Asteroids/Comets</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Bar: Time Controls, Velocity & Keybind Guide -->
+    <div class="flex flex-wrap items-end justify-between gap-2">
+      <!-- Time Dilation Controls -->
+      <div class="glass-panel rounded-xl px-3 py-2 pointer-events-auto flex flex-wrap items-center gap-1.5">
+        <span class="text-[10px] font-mono-code text-slate-400 mr-1">TIME:</span>
+        <button data-time="0" class="time-btn glass-btn px-2 py-1 rounded text-[11px] font-mono-code cursor-pointer">PAUSE</button>
+        <button data-time="0.1" class="time-btn glass-btn px-2 py-1 rounded text-[11px] font-mono-code cursor-pointer">0.1x</button>
+        <button data-time="1" class="time-btn glass-btn active px-2 py-1 rounded text-[11px] font-mono-code cursor-pointer">1x</button>
+        <button data-time="25" class="time-btn glass-btn px-2 py-1 rounded text-[11px] font-mono-code cursor-pointer">25x</button>
+        <button data-time="500" class="time-btn glass-btn px-2 py-1 rounded text-[11px] font-mono-code cursor-pointer">500x</button>
+        <button data-time="10000" class="time-btn glass-btn px-2 py-1 rounded text-[11px] font-mono-code cursor-pointer">10,000x</button>
+      </div>
+
+      <!-- Center Flight Telemetry -->
+      <div class="glass-panel rounded-xl px-3.5 py-2 pointer-events-auto flex items-center gap-4 text-[11px] font-mono-code">
+        <div><span class="text-slate-400">VEL:</span> <span id="stat-vel" class="text-sky-300 font-bold">0.0 ly/s</span></div>
+        <div><span class="text-slate-400">SECTOR:</span> <span id="stat-sector" class="text-amber-200">Perseus Arm</span></div>
+        <button id="btn-warp-pulse" class="glass-btn px-2.5 py-1 rounded text-[11px] text-sky-200 font-semibold cursor-pointer">ENGAGE WARP [SPACE]</button>
+      </div>
+
+      <!-- Controls Hint -->
+      <div class="glass-panel rounded-xl px-3 py-2 text-[10px] font-mono-code text-slate-300 hidden md:block">
+        WASD Move &bull; Drag Look &bull; Q/E Roll &bull; Shift Boost &bull; Space Warp &bull; Click Object &bull; 1-5 Quality &bull; H Hide HUD
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Mode Overlay (P key) -->
+  <div id="photo-panel" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-2xl p-4 w-[94vw] max-w-2xl hidden">
+    <div class="flex items-center justify-between mb-3">
+      <div class="flex items-center gap-2">
+        <span class="font-display text-xs font-bold tracking-widest text-sky-300">ASTROPHOTOGRAPHY STUDIO</span>
+        <span class="text-[10px] font-mono-code text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded">TIME FROZEN</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-capture-2x" class="glass-btn active px-3 py-1 rounded-lg text-xs font-mono-code font-bold cursor-pointer">CAPTURE 2X PNG</button>
+        <button id="btn-exit-photo" class="glass-btn px-2.5 py-1 rounded-lg text-xs font-mono-code cursor-pointer">EXIT [P]</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-[11px] font-mono-code">
+      <div>
+        <div class="flex justify-between mb-1"><span>FOV</span><span id="ph-fov-val">60°</span></div>
+        <input id="ph-fov" type="range" min="20" max="105" step="1" value="60" class="w-full" />
+      </div>
+      <div>
+        <div class="flex justify-between mb-1"><span>Exposure</span><span id="ph-exp-val">1.15</span></div>
+        <input id="ph-exp" type="range" min="0.3" max="2.5" step="0.05" value="1.15" class="w-full" />
+      </div>
+      <div>
+        <div class="flex justify-between mb-1"><span>Bloom</span><span id="ph-bloom-val">0.85</span></div>
+        <input id="ph-bloom" type="range" min="0" max="2.2" step="0.05" value="0.85" class="w-full" />
+      </div>
+      <div>
+        <div class="flex justify-between mb-1"><span>DOF Focus</span><span id="ph-focus-val">40</span></div>
+        <input id="ph-focus" type="range" min="1" max="300" step="1" value="40" class="w-full" />
+      </div>
+      <div>
+        <div class="flex justify-between mb-1"><span>Aperture</span><span id="ph-bokeh-val">0.40</span></div>
+        <input id="ph-bokeh" type="range" min="0" max="1.5" step="0.05" value="0.4" class="w-full" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Galaxy Map Modal (M key) -->
+  <div id="map-modal" class="fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl p-4 w-full max-w-3xl flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-display text-sm sm:text-base font-bold tracking-wider text-sky-300">GALACTIC CARTOGRAPHY // TOP-DOWN PROJECTION</h3>
+          <p class="text-[11px] font-mono-code text-slate-400">Click any beacon on the star map to initiate autonomous quantum jump</p>
+        </div>
+        <button id="btn-close-map" class="glass-btn px-3 py-1.5 rounded-lg text-xs font-mono-code cursor-pointer">CLOSE [M]</button>
+      </div>
+      <div class="relative w-full aspect-square max-h-[65vh] mx-auto rounded-xl overflow-hidden border border-sky-500/30 bg-[#030611]">
+        <canvas id="galaxy-map-canvas" class="w-full h-full cursor-crosshair"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Benchmark Overlay & Results Modal -->
+  <div id="benchmark-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-xl px-5 py-2.5 hidden items-center gap-4 font-mono-code text-xs">
+    <span class="text-amber-300 font-bold animate-pulse">GPU BENCHMARK RUNNING</span>
+    <span id="bench-timer" class="text-white">60.0s</span>
+    <span id="bench-live-fps" class="text-emerald-400">FPS: --</span>
+    <button id="btn-cancel-bench" class="glass-btn px-2 py-0.5 rounded text-[10px] cursor-pointer">ABORT</button>
+  </div>
+
+  <div id="benchmark-modal" class="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl p-5 w-full max-w-xl">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-700">
+        <h3 class="font-display text-base font-bold tracking-wider text-sky-300">GPU BENCHMARK TELEMETRY</h3>
+        <button id="btn-close-bench-modal" class="glass-btn px-2.5 py-1 rounded text-xs font-mono-code cursor-pointer">CLOSE</button>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 my-4 font-mono-code">
+        <div class="bg-slate-900/80 p-3 rounded-xl border border-sky-500/20">
+          <div class="text-[10px] text-slate-400">GPU SCORE</div>
+          <div id="res-score" class="text-xl font-bold text-amber-300 mt-1">18,450</div>
+        </div>
+        <div class="bg-slate-900/80 p-3 rounded-xl border border-sky-500/20">
+          <div class="text-[10px] text-slate-400">AVG FPS</div>
+          <div id="res-avg-fps" class="text-xl font-bold text-emerald-400 mt-1">112.4</div>
+        </div>
+        <div class="bg-slate-900/80 p-3 rounded-xl border border-sky-500/20">
+          <div class="text-[10px] text-slate-400">1% LOW FPS</div>
+          <div id="res-low-fps" class="text-xl font-bold text-sky-300 mt-1">88.2</div>
+        </div>
+        <div class="bg-slate-900/80 p-3 rounded-xl border border-sky-500/20">
+          <div class="text-[10px] text-slate-400">MIN / MAX MS</div>
+          <div id="res-minmax" class="text-sm font-bold text-purple-300 mt-2">6.1 / 14.2</div>
+        </div>
+      </div>
+      <div class="text-xs font-display font-bold text-slate-300 mb-2">LOCAL GPU LEADERBOARD</div>
+      <div id="bench-leaderboard" class="max-h-48 overflow-y-auto custom-scroll space-y-1.5 text-[11px] font-mono-code"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Box (No alert() ever used) -->
+  <div id="toast-box" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-40 pointer-events-none transition-all duration-300 opacity-0 translate-y-2">
+    <div id="toast-msg" class="glass-panel rounded-full px-4 py-1.5 text-xs font-mono-code text-sky-200"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // =========================================================================
+    // 1. DETERMINISTIC SEEDED PRNG & PROCEDURAL ASTRONOMICAL NOMENCLATURE
+    // =========================================================================
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function parseUrlSeed() {
+      const params = new URLSearchParams(window.location.search);
+      const s = params.get('seed');
+      if (s !== null && !isNaN(Number(s)) && s.trim() !== '') {
+        return Math.abs(Math.floor(Number(s))) % 999999999 || 42077;
+      }
+      return Math.floor(Math.random() * 899999 + 100000);
+    }
+
+    const SYLLABLES_A = ['Ael', 'Vega', 'Zor', 'Kael', 'Thal', 'Nyx', 'Ori', 'Sol', 'Cyr', 'Val', 'Alt', 'Lyr', 'Drac', 'Xan', 'Hyp', 'Arct', 'Ceph', 'Rig', 'Ald', 'Sir', 'Pro', 'Bel', 'Cap', 'Pol', 'Mir', 'Ant', 'Den', 'Sha', 'Kor', 'Vesper'];
+    const SYLLABLES_B = ['ion', 'aris', 'os', 'ea', 'un', 'ax', 'is', 'ora', 'ius', 'el', 'ar', 'on', 'yx', 'ae', 'um', 'or', 'ia', 'eth', 'ul', 'an'];
+    const GREEK_LETTERS = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta', 'Kappa', 'Lambda', 'Omega', 'Sigma'];
+    const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+
+    function generateAstroName(rng, prefix = '') {
+      const a = SYLLABLES_A[Math.floor(rng() * SYLLABLES_A.length)];
+      const b = SYLLABLES_B[Math.floor(rng() * SYLLABLES_B.length)];
+      const style = rng();
+      if (style < 0.45) return `${prefix}${a}${b}`;
+      if (style < 0.78) return `${prefix}${a}${b} ${GREEK_LETTERS[Math.floor(rng() * GREEK_LETTERS.length)]}`;
+      const num = Math.floor(rng() * 899 + 100);
+      return `${prefix}${a.toUpperCase()}-${num}`;
+    }
+
+    // Blackbody color temperature (Kelvin -> RGB)
+    function kelvinToRGB(kelvin) {
+      const temp = Math.max(1000, Math.min(40000, kelvin)) / 100;
+      let r, g, b;
+      if (temp <= 66) {
+        r = 255;
+        g = 99.4708025861 * Math.log(temp) - 161.1195681661;
+        b = temp <= 19 ? 0 : 138.5177312231 * Math.log(temp - 10) - 305.0447927307;
+      } else {
+        r = 329.698727446 * Math.pow(temp - 60, -0.1332047592);
+        g = 288.1221695283 * Math.pow(temp - 60, -0.0755148492);
+        b = 255;
+      }
+      return new THREE.Color(
+        Math.min(255, Math.max(0, r)) / 255,
+        Math.min(255, Math.max(0, g)) / 255,
+        Math.min(255, Math.max(0, b)) / 255
+      );
+    }
+
+    // =========================================================================
+    // 2. QUALITY PRESETS & GLOBAL SIMULATION STATE
+    // =========================================================================
+    const QUALITY_PRESETS = {
+      low:    { label: 'LOW',    stars: 50000,    bgGalaxies: 50,   raymarchSteps: 0,   renderScale: 0.85, bloom: 0.0,  particles: 0.15, nebulae: false, postfx: false, blackhole: false, lensing: false, fleets: false, asteroids: false },
+      medium: { label: 'MEDIUM', stars: 300000,   bgGalaxies: 200,  raymarchSteps: 24,  renderScale: 1.0,  bloom: 0.65, particles: 0.4,  nebulae: true,  postfx: true,  blackhole: false, lensing: false, fleets: false, asteroids: true  },
+      high:   { label: 'HIGH',   stars: 1500000,  bgGalaxies: 500,  raymarchSteps: 48,  renderScale: 1.0,  bloom: 0.85, particles: 0.75, nebulae: true,  postfx: true,  blackhole: true,  lensing: false, fleets: true,  asteroids: true  },
+      ultra:  { label: 'ULTRA',  stars: 5000000,  bgGalaxies: 1000, raymarchSteps: 80,  renderScale: 1.0,  bloom: 1.0,  particles: 1.0,  nebulae: true,  postfx: true,  blackhole: true,  lensing: true,  fleets: true,  asteroids: true  },
+      insane: { label: 'INSANE', stars: 15500000, bgGalaxies: 1400, raymarchSteps: 128, renderScale: 1.5,  bloom: 1.15, particles: 1.0,  nebulae: true,  postfx: true,  blackhole: true,  lensing: true,  fleets: true,  asteroids: true  }
+    };
+
+    const state = {
+      seed: parseUrlSeed(),
+      qualityKey: 'high',
+      cfg: { ...QUALITY_PRESETS.high },
+      adaptiveRes: false,
+      timeScale: 1.0,
+      simTime: 0.0,
+      collisionMode: false,
+      autopilot: false,
+      photoMode: false,
+      hudVisible: true,
+      mapOpen: false,
+      benchmarking: false,
+      introActive: true,
+      introProgress: 0,
+      warpFactor: 0,
+      speed: 0,
+      selectedPOI: null,
+      hoveredPOI: null,
+      orbitTarget: null,
+      orbitDistance: 25,
+      orbitTheta: 0.6,
+      orbitPhi: 1.15,
+      flyGoal: null,
+      discoveries: new Set(),
+      photoSettings: { fov: 60, exposure: 1.15, bloom: 0.85, focus: 40, bokeh: 0.4 }
+    };
+
+    // =========================================================================
+    // 3. PROCEDURAL WEBAUDIO COSMIC SYNTHESIZER
+    // =========================================================================
+    class CosmicAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = false;
+        this.masterGain = null;
+        this.droneFilter = null;
+        this.droneOsc1 = null;
+        this.droneOsc2 = null;
+        this.engineOsc = null;
+        this.engineGain = null;
+        this.warpGain = null;
+        this.warpFilter = null;
+      }
+
+      toggle() {
+        if (!this.ctx) this.init();
+        this.enabled = !this.enabled;
+        if (this.ctx.state === 'suspended' && this.enabled) this.ctx.resume();
+        this.masterGain.gain.setTargetAtTime(this.enabled ? 0.35 : 0.0, this.ctx.currentTime, 0.25);
+        return this.enabled;
+      }
+
+      init() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.0;
+        this.masterGain.connect(this.ctx.destination);
+
+        // Deep Space Harmonic Drone
+        this.droneFilter = this.ctx.createBiquadFilter();
+        this.droneFilter.type = 'lowpass';
+        this.droneFilter.frequency.value = 180;
+        this.droneFilter.Q.value = 3.5;
+
+        const droneGain = this.ctx.createGain();
+        droneGain.gain.value = 0.45;
+        this.droneFilter.connect(droneGain);
+        droneGain.connect(this.masterGain);
+
+        this.droneOsc1 = this.ctx.createOscillator();
+        this.droneOsc1.type = 'sawtooth';
+        this.droneOsc1.frequency.value = 41.2; // E1 cosmic sub-drone
+        this.droneOsc1.connect(this.droneFilter);
+        this.droneOsc1.start();
+
+        this.droneOsc2 = this.ctx.createOscillator();
+        this.droneOsc2.type = 'triangle';
+        this.droneOsc2.frequency.value = 61.74; // B1 fifth
+        this.droneOsc2.connect(this.droneFilter);
+        this.droneOsc2.start();
+
+        // Velocity-reactive Starship Engine Hum
+        this.engineOsc = this.ctx.createOscillator();
+        this.engineOsc.type = 'sine';
+        this.engineOsc.frequency.value = 55;
+        this.engineGain = this.ctx.createGain();
+        this.engineGain.gain.value = 0.02;
+        this.engineOsc.connect(this.engineGain);
+        this.engineGain.connect(this.masterGain);
+        this.engineOsc.start();
+
+        // Procedural Noise Buffer for Warp Whoosh
+        const bufferSize = this.ctx.sampleRate * 2;
+        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = noiseBuffer;
+        noise.loop = true;
+
+        this.warpFilter = this.ctx.createBiquadFilter();
+        this.warpFilter.type = 'bandpass';
+        this.warpFilter.frequency.value = 260;
+        this.warpFilter.Q.value = 1.8;
+
+        this.warpGain = this.ctx.createGain();
+        this.warpGain.gain.value = 0.0;
+
+        noise.connect(this.warpFilter);
+        this.warpFilter.connect(this.warpGain);
+        this.warpGain.connect(this.masterGain);
+        noise.start();
+      }
+
+      update(speed, warpFactor, coreProximity, nebulaProximity) {
+        if (!this.ctx || !this.enabled) return;
+        const now = this.ctx.currentTime;
+        const normSpeed = Math.min(1, speed / 120);
+        this.engineOsc.frequency.setTargetAtTime(52 + normSpeed * 135 + warpFactor * 160, now, 0.08);
+        this.engineGain.gain.setTargetAtTime(0.02 + normSpeed * 0.16, now, 0.08);
+
+        // Drone darkens & resonates near supermassive black hole or brightens inside nebulae
+        const targetCutoff = 140 + nebulaProximity * 320 - coreProximity * 65;
+        this.droneFilter.frequency.setTargetAtTime(Math.max(75, targetCutoff), now, 0.2);
+        this.droneOsc2.detune.setTargetAtTime(coreProximity * -35 + nebulaProximity * 18, now, 0.25);
+
+        // Warp drive whoosh
+        this.warpGain.gain.setTargetAtTime(warpFactor * 0.42, now, 0.06);
+        this.warpFilter.frequency.setTargetAtTime(180 + warpFactor * 1100, now, 0.08);
+      }
+    }
+    const audioEngine = new CosmicAudioEngine();
+
+    // =========================================================================
+    // 4. WEBGL2 RENDERER & GPU DETECTION
+    // =========================================================================
+    const canvas = document.getElementById('gl-canvas');
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping; // Handled in our custom HDR ACES pass
+
+    // Detect GPU name via WEBGL_debug_renderer_info
+    (() => {
+      try {
+        const gl = renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const gpuName = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        const cleanName = gpuName.replace(/ANGLE \(|, Direct3D.*|\)/g, '').trim();
+        document.getElementById('stat-gpu').textContent = `GPU: ${cleanName}`;
+        document.getElementById('stat-gpu').title = gpuName;
+      } catch (_) {}
+    })();
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.02, 25000);
+    camera.position.set(0, 260, 520);
+
+    // =========================================================================
+    // 5. CUSTOM HDR MULTI-PASS POST-PROCESSING PIPELINE
+    //    (HDR Scene RT -> Bright Pass -> Multi-Pass Separable Blur Bloom ->
+    //     Final Composite: ACES Filmic, Lens Flare/Diffraction Spikes,
+    //     Chromatic Aberration, Warp Radial Streaks, Bokeh DOF, Film Grain, Vignette)
+    // =========================================================================
+    const PostFX = {
+      rtScene: null,
+      rtBloomA: null,
+      rtBloomB: null,
+      orthoScene: new THREE.Scene(),
+      orthoCam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+      quad: null,
+      brightMat: null,
+      blurMat: null,
+      compMat: null,
+
+      init() {
+        const w = Math.max(1, Math.floor(window.innerWidth * state.cfg.renderScale));
+        const h = Math.max(1, Math.floor(window.innerHeight * state.cfg.renderScale));
+        const rtOpts = {
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          format: THREE.RGBAFormat,
+          type: THREE.HalfFloatType,
+          depthBuffer: true
+        };
+        this.rtScene = new THREE.WebGLRenderTarget(w, h, rtOpts);
+        this.rtBloomA = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { ...rtOpts, depthBuffer: false });
+        this.rtBloomB = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { ...rtOpts, depthBuffer: false });
+
+        const quadVert = `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }
+        `;
+
+        // Threshold + Diffraction Spike Pre-Extract Shader
+        this.brightMat = new THREE.ShaderMaterial({
+          uniforms: {
+            tDiffuse: { value: null },
+            uThreshold: { value: 1.05 }
+          },
+          vertexShader: quadVert,
+          fragmentShader: `
+            uniform sampler2D tDiffuse;
+            uniform float uThreshold;
+            varying vec2 vUv;
+            void main() {
+              vec3 c = texture2D(tDiffuse, vUv).rgb;
+              float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+              float soft = clamp((lum - uThreshold + 0.35) / 0.7, 0.0, 1.0);
+              vec3 outCol = c * max(0.0, lum - uThreshold * 0.75) * soft;
+              gl_FragColor = vec4(min(outCol, vec3(18.0)), 1.0);
+            }
+          `,
+          depthTest: false, depthWrite: false
+        });
+
+        // Separable 9-tap Gaussian Blur Shader
+        this.blurMat = new THREE.ShaderMaterial({
+          uniforms: {
+            tDiffuse: { value: null },
+            uDirection: { value: new THREE.Vector2(1, 0) },
+            uResolution: { value: new THREE.Vector2(w >> 1, h >> 1) }
+          },
+          vertexShader: quadVert,
+          fragmentShader: `
+            uniform sampler2D tDiffuse;
+            uniform vec2 uDirection;
+            uniform vec2 uResolution;
+            varying vec2 vUv;
+            void main() {
+              vec2 texel = uDirection / uResolution;
+              vec3 sum = texture2D(tDiffuse, vUv).rgb * 0.227027;
+              sum += texture2D(tDiffuse, vUv + texel * 1.384615).rgb * 0.316216;
+              sum += texture2D(tDiffuse, vUv - texel * 1.384615).rgb * 0.316216;
+              sum += texture2D(tDiffuse, vUv + texel * 3.230769).rgb * 0.070270;
+              sum += texture2D(tDiffuse, vUv - texel * 3.230769).rgb * 0.070270;
+              gl_FragColor = vec4(sum, 1.0);
+            }
+          `,
+          depthTest: false, depthWrite: false
+        });
+
+        // Master HDR Composite Shader (ACES, Bloom, Lens Flares, Warp Streaks, Chromatic Aberration, DOF, Grain)
+        this.compMat = new THREE.ShaderMaterial({
+          uniforms: {
+            tScene: { value: null },
+            tBloom: { value: null },
+            uResolution: { value: new THREE.Vector2(w, h) },
+            uTime: { value: 0 },
+            uBloomStrength: { value: 0.85 },
+            uExposure: { value: 1.15 },
+            uWarp: { value: 0.0 },
+            uDofAmount: { value: 0.0 },
+            uCoreScreenPos: { value: new THREE.Vector3(0.5, 0.5, 1.0) }
+          },
+          vertexShader: quadVert,
+          fragmentShader: `
+            uniform sampler2D tScene;
+            uniform sampler2D tBloom;
+            uniform vec2 uResolution;
+            uniform float uTime;
+            uniform float uBloomStrength;
+            uniform float uExposure;
+            uniform float uWarp;
+            uniform float uDofAmount;
+            uniform vec3 uCoreScreenPos;
+            varying vec2 vUv;
+
+            vec3 ACESFilm(vec3 x) {
+              float a = 2.51;
+              float b = 0.03;
+              float c = 2.43;
+              float d = 0.59;
+              float e = 0.14;
+              return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+            }
+
+            float hash12(vec2 p) {
+              vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+              p3 += dot(p3, p3.yzx + 33.33);
+              return fract((p3.x + p3.y) * p3.z);
+            }
+
+            void main() {
+              vec2 center = vec2(0.5);
+              vec2 dir = vUv - center;
+              float dist = length(dir);
+
+              // Chromatic aberration & warp radial zoom blur
+              float caStrength = 0.0014 + uWarp * 0.014;
+              vec3 col;
+
+              if (uWarp > 0.02) {
+                vec3 acc = vec3(0.0);
+                const int SAMPLES = 10;
+                for (int i = 0; i < SAMPLES; i++) {
+                  float t = float(i) / float(SAMPLES);
+                  float scale = 1.0 - t * uWarp * 0.14 * dist;
+                  vec2 uvSample = center + dir * scale;
+                  float r = texture2D(tScene, uvSample + dir * caStrength).r;
+                  float g = texture2D(tScene, uvSample).g;
+                  float b = texture2D(tScene, uvSample - dir * caStrength).b;
+                  acc += vec3(r, g, b);
+                }
+                col = acc / float(SAMPLES);
+                // Hyperspace blue-white radial star streaks
+                float angle = atan(dir.y, dir.x);
+                float streak = pow(max(0.0, sin(angle * 48.0 + uTime * 18.0) * cos(angle * 29.0 - uTime * 11.0)), 6.0);
+                col += vec3(0.45, 0.78, 1.0) * streak * smoothstep(0.15, 0.75, dist) * uWarp * 1.4;
+              } else {
+                float r = texture2D(tScene, vUv + dir * caStrength * dist).r;
+                float g = texture2D(tScene, vUv).g;
+                float b = texture2D(tScene, vUv - dir * caStrength * dist).b;
+                col = vec3(r, g, b);
+              }
+
+              // Photo / Cinematic Bokeh Depth-of-Field approximation
+              if (uDofAmount > 0.01) {
+                float edgeBlur = smoothstep(0.22, 0.68, dist) * uDofAmount * 0.009;
+                vec3 bokeh = vec3(0.0);
+                for (int i = 0; i < 8; i++) {
+                  float a = float(i) * 0.785398;
+                  vec2 off = vec2(cos(a), sin(a)) * edgeBlur;
+                  bokeh += texture2D(tScene, clamp(vUv + off, 0.001, 0.999)).rgb;
+                }
+                col = mix(col, bokeh * 0.125, clamp(uDofAmount * smoothstep(0.2, 0.7, dist), 0.0, 0.85));
+              }
+
+              // Multi-pass Bloom + Anamorphic Horizontal Streak
+              vec3 bloom = texture2D(tBloom, vUv).rgb;
+              vec3 anamorphic = (
+                texture2D(tBloom, vUv + vec2(0.018, 0.0)).rgb +
+                texture2D(tBloom, vUv - vec2(0.018, 0.0)).rgb +
+                texture2D(tBloom, vUv + vec2(0.036, 0.0)).rgb * 0.5 +
+                texture2D(tBloom, vUv - vec2(0.036, 0.0)).rgb * 0.5
+              ) * 0.25;
+              col += (bloom + anamorphic * vec3(0.55, 0.82, 1.15)) * uBloomStrength;
+
+              // Procedural Galactic Core Lens Flare & Diffraction Spikes
+              if (uCoreScreenPos.z > 0.0 && uBloomStrength > 0.05) {
+                vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+                vec2 toCore = (vUv - uCoreScreenPos.xy) * aspect;
+                float dCore = length(toCore);
+                float spikeX = exp(-abs(toCore.y) * 95.0) * exp(-abs(toCore.x) * 4.5);
+                float spikeY = exp(-abs(toCore.x) * 95.0) * exp(-abs(toCore.y) * 5.5);
+                float halo = exp(-dCore * 7.5) * 0.35;
+                // Ghost flare rings along axis opposite core
+                vec2 ghostPos = vec2(0.5) - (uCoreScreenPos.xy - vec2(0.5)) * 0.65;
+                float ghostRing = smoothstep(0.06, 0.04, abs(length((vUv - ghostPos) * aspect) - 0.09)) * 0.14;
+                vec3 flareCol = vec3(0.75, 0.88, 1.1) * (spikeX + spikeY) * 0.55 + vec3(1.0, 0.82, 0.55) * halo + vec3(0.4, 0.75, 1.0) * ghostRing;
+                col += flareCol * uCoreScreenPos.z * uBloomStrength;
+              }
+
+              // Exposure + ACES Filmic Tone Mapping
+              col *= uExposure;
+              col = ACESFilm(col);
+
+              // Subtle Film Grain & Optical Vignette
+              float grain = (hash12(vUv * uResolution + fract(uTime * 60.0) * 100.0) - 0.5) * 0.022;
+              col += grain;
+              float vig = 1.0 - smoothstep(0.48, 0.98, dist) * 0.38;
+              col *= vig;
+
+              // Gamma sRGB encode
+              col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `,
+          depthTest: false, depthWrite: false
+        });
+
+        this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.compMat);
+        this.orthoScene.add(this.quad);
+      },
+
+      resize() {
+        if (!this.rtScene) return;
+        const w = Math.max(1, Math.floor(window.innerWidth * state.cfg.renderScale));
+        const h = Math.max(1, Math.floor(window.innerHeight * state.cfg.renderScale));
+        this.rtScene.setSize(w, h);
+        this.rtBloomA.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+        this.rtBloomB.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+        this.blurMat.uniforms.uResolution.value.set(w >> 1, h >> 1);
+        this.compMat.uniforms.uResolution.value.set(w, h);
+      },
+
+      render(sceneObj, camObj, coreScreenVec) {
+        if (!state.cfg.postfx) {
+          renderer.setRenderTarget(null);
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = state.photoMode ? state.photoSettings.exposure : 1.1;
+          renderer.render(sceneObj, camObj);
+          return;
+        }
+        renderer.toneMapping = THREE.NoToneMapping;
+
+        // 1. Render 3D scene to HDR RenderTarget
+        renderer.setRenderTarget(this.rtScene);
+        renderer.clear();
+        renderer.render(sceneObj, camObj);
+
+        // 2. Extract bright HDR highlights
+        this.quad.material = this.brightMat;
+        this.brightMat.uniforms.tDiffuse.value = this.rtScene.texture;
+        renderer.setRenderTarget(this.rtBloomA);
+        renderer.render(this.orthoScene, this.orthoCam);
+
+        // 3. Multi-pass separable Gaussian blur (3 iterations for wide silky bloom)
+        this.quad.material = this.blurMat;
+        for (let i = 0; i < 3; i++) {
+          const radius = 1.0 + i * 1.15;
+          this.blurMat.uniforms.tDiffuse.value = this.rtBloomA.texture;
+          this.blurMat.uniforms.uDirection.value.set(radius, 0);
+          renderer.setRenderTarget(this.rtBloomB);
+          renderer.render(this.orthoScene, this.orthoCam);
+
+          this.blurMat.uniforms.tDiffuse.value = this.rtBloomB.texture;
+          this.blurMat.uniforms.uDirection.value.set(0, radius);
+          renderer.setRenderTarget(this.rtBloomA);
+          renderer.render(this.orthoScene, this.orthoCam);
+        }
+
+        // 4. Composite HDR + Bloom + Flare + Warp + DOF to screen
+        this.quad.material = this.compMat;
+        this.compMat.uniforms.tScene.value = this.rtScene.texture;
+        this.compMat.uniforms.tBloom.value = this.rtBloomA.texture;
+        this.compMat.uniforms.uTime.value = state.simTime;
+        this.compMat.uniforms.uBloomStrength.value = state.photoMode ? state.photoSettings.bloom : state.cfg.bloom;
+        this.compMat.uniforms.uExposure.value = state.photoMode ? state.photoSettings.exposure : 1.12;
+        this.compMat.uniforms.uWarp.value = state.warpFactor;
+        this.compMat.uniforms.uDofAmount.value = state.photoMode ? state.photoSettings.bokeh : (state.autopilot ? 0.35 : 0.0);
+        this.compMat.uniforms.uCoreScreenPos.value.copy(coreScreenVec);
+
+        renderer.setRenderTarget(null);
+        renderer.render(this.orthoScene, this.orthoCam);
+      }
+    };
+    PostFX.init();
+
+    // =========================================================================
+    // 6. COSMIC BACKGROUND DOME: DEEP STARFIELD & COSMIC-WEB FILAMENTS
+    // =========================================================================
+    const cosmicDomeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uSeed: { value: state.seed * 0.001 },
+        uTime: { value: 0 }
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uSeed;
+        uniform float uTime;
+        varying vec3 vDir;
+
+        float hash31(vec3 p) {
+          p = fract(p * vec3(443.897, 441.423, 437.195));
+          p += dot(p, p.yzx + 19.19);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float noise3(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+                mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+            mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z
+          );
+        }
+
+        void main() {
+          vec3 d = normalize(vDir);
+          vec3 seedOff = vec3(uSeed * 13.7, uSeed * 7.3, uSeed * 19.1);
+
+          // Faint Cosmic-Web Dark Matter & Intergalactic Filament Structure
+          float n1 = noise3(d * 4.5 + seedOff);
+          float n2 = noise3(d * 9.5 - seedOff * 0.5);
+          float ridge = 1.0 - abs(n1 * 2.0 - 1.0);
+          float filament = pow(ridge, 5.0) * smoothstep(0.35, 0.85, n2);
+          vec3 webColor = mix(vec3(0.02, 0.04, 0.11), vec3(0.14, 0.22, 0.45), filament) * 0.55;
+
+          // Deep multi-layer procedural starfield
+          vec3 starCol = vec3(0.0);
+          for (int layer = 0; layer < 2; layer++) {
+            float scale = layer == 0 ? 190.0 : 340.0;
+            vec3 grid = floor(d * scale + seedOff * float(layer + 1));
+            vec3 local = fract(d * scale + seedOff * float(layer + 1)) - 0.5;
+            float rnd = hash31(grid);
+            if (rnd > 0.965) {
+              float dist = length(local);
+              float mag = smoothstep(0.35, 0.0, dist) * ((rnd - 0.965) / 0.035);
+              float twinkle = 0.82 + 0.18 * sin(uTime * 2.5 + rnd * 120.0);
+              vec3 tint = mix(vec3(1.0, 0.78, 0.55), vec3(0.65, 0.84, 1.0), fract(rnd * 73.1));
+              starCol += tint * pow(mag, 2.2) * (layer == 0 ? 1.45 : 0.75) * twinkle;
+            }
+          }
+
+          gl_FragColor = vec4(vec3(0.004, 0.006, 0.014) + webColor + starCol, 1.0);
+        }
+      `
+    });
+    const cosmicDome = new THREE.Mesh(new THREE.SphereGeometry(18000, 40, 24), cosmicDomeMat);
+    scene.add(cosmicDome);
+
+    // =========================================================================
+    // 7. MAIN SPIRAL GALAXY GENERATOR (UP TO 15.5M GPU-ANIMATED STARS)
+    //    Logarithmic spiral arms, glowing core bulge, dark dust absorption lanes,
+    //    pink HII star-forming nebulae regions, blue OB associations, globular clusters,
+    //    and differential Keplerian/flat-rotation-curve orbital shader.
+    // =========================================================================
+    const galaxyGroup = new THREE.Group();
+    scene.add(galaxyGroup);
+
+    let galaxyStarPoints = null;
+    let galaxyMeta = { name: 'NGC-7742', arms: 4, radius: 180 };
+
+    const galaxyStarMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: renderer.getPixelRatio() },
+        uDensityBoost: { value: 1.0 }
+      },
+      vertexShader: `
+        attribute float aRadius;
+        attribute float aAngle;
+        attribute float aHeight;
+        attribute vec3 aColor;
+        attribute float aSize;
+        attribute float aPhase;
+        attribute float aType; // 0=normal star, 1=dust absorption, 2=HII/OB cluster
+
+        uniform float uTime;
+        uniform float uPixelRatio;
+        uniform float uDensityBoost;
+
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vType;
+
+        void main() {
+          // Differential galactic rotation: faster near core, flat rotation curve in disk
+          float omega = 1.65 / (pow(aRadius, 0.72) + 3.2);
+          float theta = aAngle + uTime * omega * 0.14;
+
+          vec3 pos = vec3(
+            cos(theta) * aRadius,
+            aHeight,
+            sin(theta) * aRadius
+          );
+
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          float dist = max(0.25, -mvPosition.z);
+
+          // Twinkle & HDR luminosity boost
+          float twinkle = 0.84 + 0.16 * sin(uTime * 3.1 + aPhase);
+          vColor = aColor * twinkle;
+          vType = aType;
+
+          // Distance-adaptive alpha so 15M stars never blow out to pure white
+          float nearFade = smoothstep(0.15, 2.5, dist);
+          vAlpha = nearFade * uDensityBoost * (aType > 1.5 ? 0.92 : 0.78);
+
+          float ptSize = (aSize * uPixelRatio * 95.0) / dist;
+          gl_PointSize = clamp(ptSize, 1.0, aType > 1.5 ? 28.0 : 14.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vType;
+
+        void main() {
+          vec2 c = gl_PointCoord - 0.5;
+          float r2 = dot(c, c) * 4.0;
+          if (r2 > 1.0) discard;
+
+          // Sharp hot stellar core + soft atmospheric halo
+          float core = exp(-r2 * 5.2);
+          float halo = pow(max(0.0, 1.0 - r2), 2.4) * 0.45;
+          float intensity = core + halo;
+
+          gl_FragColor = vec4(vColor * intensity * 1.45, intensity * vAlpha);
+        }
+      `
+    });
+
+    function buildMainGalaxy(starCount, seed) {
+      if (galaxyStarPoints) {
+        galaxyGroup.remove(galaxyStarPoints);
+        galaxyStarPoints.geometry.dispose();
+      }
+      const rng = mulberry32(seed);
+      const numArms = rng() > 0.35 ? 4 : 2;
+      const maxRadius = 185;
+      const armTightness = 2.6 + rng() * 0.9;
+      galaxyMeta = {
+        name: generateAstroName(rng, 'NGC-'),
+        arms: numArms,
+        radius: maxRadius
+      };
+      document.getElementById('intro-galaxy-name').textContent = `SECTOR // ${galaxyMeta.name} (${numArms}-ARM SPIRAL)`;
+
+      const aRadius = new Float32Array(starCount);
+      const aAngle = new Float32Array(starCount);
+      const aHeight = new Float32Array(starCount);
+      const aColor = new Float32Array(starCount * 3);
+      const aSize = new Float32Array(starCount);
+      const aPhase = new Float32Array(starCount);
+      const aType = new Float32Array(starCount);
+
+      // Pre-generate 28 Globular Clusters in spherical halo
+      const globularCount = 28;
+      const globulars = [];
+      for (let g = 0; g < globularCount; g++) {
+        const gr = 28 + rng() * 145;
+        const gTheta = rng() * Math.PI * 2;
+        const gPhi = (rng() - 0.5) * Math.PI * 0.75;
+        globulars.push({
+          x: Math.cos(gTheta) * Math.cos(gPhi) * gr,
+          y: Math.sin(gPhi) * gr * 0.65,
+          z: Math.sin(gTheta) * Math.cos(gPhi) * gr,
+          radius: 1.6 + rng() * 2.2
+        });
+      }
+
+      const colBulgeCore = new THREE.Color(1.8, 1.45, 0.95);
+      const colBulgeMid = new THREE.Color(1.3, 0.92, 0.58);
+      const colHII = new THREE.Color(1.9, 0.38, 0.85); // Pink HII star-forming regions
+      const colOB = new THREE.Color(0.55, 0.85, 1.95); // Young hot blue OB stars
+      const colDust = new THREE.Color(0.06, 0.03, 0.02); // Dark lane warm extinction tint
+
+      for (let i = 0; i < starCount; i++) {
+        const u = rng();
+        let r, angle, h, size, type = 0;
+        const c = new THREE.Color();
+
+        if (u < 0.025) {
+          // Halo Globular Clusters
+          const gc = globulars[i % globularCount];
+          const cr = Math.pow(rng(), 1.8) * gc.radius;
+          const ct = rng() * Math.PI * 2;
+          const cp = Math.acos(2 * rng() - 1);
+          const gx = gc.x + cr * Math.sin(cp) * Math.cos(ct);
+          const gy = gc.y + cr * Math.cos(cp);
+          const gz = gc.z + cr * Math.sin(cp) * Math.sin(ct);
+          r = Math.hypot(gx, gz);
+          angle = Math.atan2(gz, gx);
+          h = gy;
+          c.copy(kelvinToRGB(3900 + rng() * 2400)).multiplyScalar(1.25);
+          size = 0.85 + rng() * 0.7;
+        } else if (u < 0.24) {
+          // Central Galactic Bulge & Bar
+          r = Math.pow(rng(), 2.1) * 34.0;
+          angle = rng() * Math.PI * 2;
+          const bulgeThick = 9.5 * Math.exp(-r / 15.0);
+          h = (rng() + rng() + rng() - 1.5) * bulgeThick;
+          const t = Math.min(1, r / 30.0);
+          c.lerpColors(colBulgeCore, colBulgeMid, t);
+          size = (1.1 - t * 0.4) * (0.7 + rng() * 0.9);
+        } else {
+          // Logarithmic Spiral Disk
+          r = 12.0 + Math.pow(rng(), 0.88) * (maxRadius - 12.0);
+          const armIdx = i % numArms;
+          const baseArmAngle = (armIdx / numArms) * Math.PI * 2;
+          const spiralWind = Math.log(r / 10.0) * armTightness;
+
+          // Gaussian spread across spiral arm width
+          const armSpread = (0.22 + (r / maxRadius) * 0.28) * (rng() + rng() - 1.0);
+          angle = baseArmAngle + spiralWind + armSpread;
+
+          // Thin exponential disk height
+          const diskH = 1.4 + (r / maxRadius) * 2.8;
+          h = (rng() + rng() - 1.0) * diskH;
+
+          // Determine stellar population along arm cross-section
+          const popRoll = rng();
+          if (armSpread < -0.06 && armSpread > -0.22 && popRoll < 0.22) {
+            // Inner edge dark dust lane tracer
+            c.copy(colDust);
+            size = 1.6 + rng() * 1.4;
+            type = 1;
+          } else if (Math.abs(armSpread) < 0.11 && popRoll < 0.16) {
+            // Pink HII Star-Forming Nebular Knots
+            c.copy(colHII).multiplyScalar(0.9 + rng() * 0.6);
+            size = 1.4 + rng() * 1.5;
+            type = 2;
+          } else if (Math.abs(armSpread) < 0.16 && popRoll < 0.44) {
+            // Hot Blue OB Star Clusters
+            c.copy(colOB).multiplyScalar(0.85 + rng() * 0.65);
+            size = 0.8 + rng() * 1.0;
+          } else {
+            // General Main-Sequence Disk Population (K, G, F, A stars)
+            const tempK = 3200 + Math.pow(rng(), 1.6) * 16000;
+            c.copy(kelvinToRGB(tempK));
+            size = 0.55 + Math.pow(rng(), 2.2) * 1.1;
+          }
+        }
+
+        aRadius[i] = r;
+        aAngle[i] = angle;
+        aHeight[i] = h;
+        aColor[i * 3] = c.r;
+        aColor[i * 3 + 1] = c.g;
+        aColor[i * 3 + 2] = c.b;
+        aSize[i] = size;
+        aPhase[i] = rng() * 62.83;
+        aType[i] = type;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(starCount * 3), 3)); // bounding box helper
+      geo.setAttribute('aRadius', new THREE.BufferAttribute(aRadius, 1));
+      geo.setAttribute('aAngle', new THREE.BufferAttribute(aAngle, 1));
+      geo.setAttribute('aHeight', new THREE.BufferAttribute(aHeight, 1));
+      geo.setAttribute('aColor', new THREE.BufferAttribute(aColor, 3));
+      geo.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
+      geo.setAttribute('aPhase', new THREE.BufferAttribute(aPhase, 1));
+      geo.setAttribute('aType', new THREE.BufferAttribute(aType, 1));
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), maxRadius * 1.25);
+
+      // Scale brightness inversely with sqrt(starCount) so 50K and 15.5M both look rich & balanced
+      galaxyStarMaterial.uniforms.uDensityBoost.value = Math.min(2.4, Math.sqrt(1500000 / starCount));
+
+      galaxyStarPoints = new THREE.Points(geo, galaxyStarMaterial);
+      galaxyStarPoints.frustumCulled = false;
+      galaxyGroup.add(galaxyStarPoints);
+      document.getElementById('stat-stars').textContent = starCount >= 1e6 ? `${(starCount / 1e6).toFixed(2)}M` : `${(starCount / 1e3).toFixed(0)}K`;
+    }
+
+    // Volumetric Dark Dust Lanes Overlay Mesh (subtle dark absorption billboards in galactic plane)
+    const dustGroup = new THREE.Group();
+    galaxyGroup.add(dustGroup);
+    const dustMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+        }
+        float fbm(vec2 p) {
+          float v = 0.0, a = 0.5;
+          for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.05; a *= 0.5; }
+          return v;
+        }
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r > 1.0 || r < 0.06) discard;
+          float angle = atan(p.y, p.x) - uTime * 0.025;
+          float spiral = sin(angle * 4.0 - log(r * 12.0 + 0.1) * 2.8);
+          float lane = smoothstep(0.35, 0.92, spiral) * smoothstep(1.0, 0.35, r) * smoothstep(0.06, 0.18, r);
+          float wisps = fbm(p * 14.0 + vec2(uTime * 0.02));
+          float alpha = lane * wisps * 0.42;
+          gl_FragColor = vec4(0.015, 0.008, 0.005, alpha);
+        }
+      `
+    });
+    const dustPlane = new THREE.Mesh(new THREE.PlaneGeometry(340, 340), dustMat);
+    dustPlane.rotation.x = -Math.PI / 2;
+    dustGroup.add(dustPlane);
+
+    // =========================================================================
+    // 8. BACKGROUND DISTANT GALAXIES (SPIRAL, ELLIPTICAL, IRREGULAR, QUASARS)
+    // =========================================================================
+    const bgGalaxiesGroup = new THREE.Group();
+    scene.add(bgGalaxiesGroup);
+
+    const bgGalaxyMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        attribute vec3 aColor;
+        attribute float aKind; // 0=spiral, 1=elliptical, 2=irregular, 3=quasar with radio jets
+        attribute float aPhase;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying float vKind;
+        varying float vPhase;
+        void main() {
+          vUv = uv;
+          vColor = aColor;
+          vKind = aKind;
+          vPhase = aPhase;
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying float vKind;
+        varying float vPhase;
+
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+
+          float alpha = 0.0;
+          vec3 col = vColor;
+
+          if (vKind < 0.5) {
+            // Distant Spiral Galaxy
+            float ang = atan(p.y, p.x) + vPhase + uTime * 0.05;
+            float arms = 0.5 + 0.5 * cos(ang * 2.0 - log(r * 9.0 + 0.15) * 3.2);
+            float disk = exp(-r * 3.4) * (0.45 + 0.55 * arms);
+            float bulge = exp(-r * 9.0) * 1.3;
+            alpha = disk + bulge;
+            col = mix(vColor, vec3(1.0, 0.88, 0.7), bulge * 0.5);
+          } else if (vKind < 1.5) {
+            // Elliptical Galaxy
+            float ell = length(vec2(p.x * 0.75, p.y * 1.25));
+            alpha = exp(-ell * 3.8) * 1.15;
+          } else if (vKind < 2.5) {
+            // Irregular Starburst Galaxy
+            float blob1 = exp(-length(p - vec2(0.18, -0.1)) * 4.5);
+            float blob2 = exp(-length(p + vec2(0.22, 0.15)) * 5.2);
+            alpha = (blob1 + blob2) * 0.85;
+            col *= vec3(0.7, 0.95, 1.35);
+          } else {
+            // Active Quasar with Relativistic Radio Jets
+            float core = exp(-r * 10.0) * 2.2;
+            float jet = exp(-abs(p.x) * 22.0) * exp(-abs(p.y) * 1.6) * 0.95;
+            float pulse = 0.85 + 0.15 * sin(uTime * 4.0 + vPhase);
+            alpha = (core + jet) * pulse;
+            col = mix(vec3(0.35, 0.72, 1.4), vec3(1.4, 1.3, 1.1), core);
+          }
+
+          gl_FragColor = vec4(col * alpha, clamp(alpha, 0.0, 1.0));
+        }
+      `
+    });
+
+    let bgGalaxyInstanced = null;
+    function buildBackgroundGalaxies(count, seed) {
+      if (bgGalaxyInstanced) {
+        bgGalaxiesGroup.remove(bgGalaxyInstanced);
+        bgGalaxyInstanced.geometry.dispose();
+      }
+      const rng = mulberry32(seed + 991);
+      const geo = new THREE.InstancedBufferGeometry();
+      const basePlane = new THREE.PlaneGeometry(1, 1);
+      geo.index = basePlane.index;
+      geo.attributes.position = basePlane.attributes.position;
+      geo.attributes.uv = basePlane.attributes.uv;
+
+      const aColor = new Float32Array(count * 3);
+      const aKind = new Float32Array(count);
+      const aPhase = new Float32Array(count);
+      const dummy = new THREE.Object3D();
+
+      bgGalaxyInstanced = new THREE.InstancedMesh(geo, bgGalaxyMat, count);
+      for (let i = 0; i < count; i++) {
+        const dist = 1600 + rng() * 9500;
+        const theta = rng() * Math.PI * 2;
+        const phi = Math.acos(2 * rng() - 1);
+        dummy.position.set(
+          dist * Math.sin(phi) * Math.cos(theta),
+          dist * Math.cos(phi),
+          dist * Math.sin(phi) * Math.sin(theta)
+        );
+        dummy.lookAt(0, 0, 0);
+        dummy.rotateZ(rng() * Math.PI * 2);
+        dummy.rotateX((rng() - 0.5) * 1.1);
+        const s = (35 + rng() * 140) * (dist / 3500);
+        dummy.scale.set(s, s, 1);
+        dummy.updateMatrix();
+        bgGalaxyInstanced.setMatrixAt(i, dummy.matrix);
+
+        const kindRoll = rng();
+        aKind[i] = kindRoll < 0.48 ? 0 : (kindRoll < 0.78 ? 1 : (kindRoll < 0.92 ? 2 : 3));
+        const col = kelvinToRGB(3500 + rng() * 12000);
+        aColor[i * 3] = col.r;
+        aColor[i * 3 + 1] = col.g;
+        aColor[i * 3 + 2] = col.b;
+        aPhase[i] = rng() * 31.4;
+      }
+      geo.setAttribute('aColor', new THREE.InstancedBufferAttribute(aColor, 3));
+      geo.setAttribute('aKind', new THREE.InstancedBufferAttribute(aKind, 1));
+      geo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(aPhase, 1));
+      bgGalaxyInstanced.instanceMatrix.needsUpdate = true;
+      bgGalaxiesGroup.add(bgGalaxyInstanced);
+    }
+
+    // =========================================================================
+    // 9. VOLUMETRIC RAYMARCHED NEBULAE (3D fBm + WORLEY + DOMAIN WARPING)
+    //    Emission, Reflection, Dark Nebulae & Planetary Nebula Shells
+    // =========================================================================
+    const nebulaeGroup = new THREE.Group();
+    scene.add(nebulaeGroup);
+    const nebulaMaterials = [];
+
+    const nebulaVertexShader = `
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+      void main() {
+        vLocalPos = position;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `;
+
+    const nebulaFragmentShader = `
+      uniform vec3 uCamPos;
+      uniform vec3 uCenter;
+      uniform float uRadius;
+      uniform vec3 uColorA;
+      uniform vec3 uColorB;
+      uniform float uTime;
+      uniform int uSteps;
+      uniform int uNebulaType; // 0=emission, 1=reflection, 2=dark, 3=planetary shell
+
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+
+      float hash31(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+
+      float noise(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+              mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+              mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z
+        );
+      }
+
+      // Cellular Worley ridge approximation for filamentary wisps
+      float worley(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        float minDist = 1.0;
+        for (int z = -1; z <= 1; z++) {
+          for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+              vec3 neighbor = vec3(float(x), float(y), float(z));
+              vec3 pt = vec3(
+                hash31(i + neighbor),
+                hash31(i + neighbor + vec3(17.0)),
+                hash31(i + neighbor + vec3(31.0))
+              );
+              float d = length(neighbor + pt - f);
+              minDist = min(minDist, d);
+            }
+          }
+        }
+        return minDist;
+      }
+
+      float fbmWarped(vec3 p) {
+        vec3 q = vec3(noise(p), noise(p + vec3(5.2, 1.3, 2.8)), noise(p + vec3(2.1, 7.4, 3.3)));
+        vec3 warped = p + 1.65 * q + vec3(uTime * 0.025);
+        float v = 0.55 * noise(warped) + 0.30 * noise(warped * 2.07) + 0.15 * (1.0 - worley(warped * 1.4));
+        return v;
+      }
+
+      vec2 intersectSphere(vec3 ro, vec3 rd, vec3 center, float rad) {
+        vec3 oc = ro - center;
+        float b = dot(oc, rd);
+        float c = dot(oc, oc) - rad * rad;
+        float h = b * b - c;
+        if (h < 0.0) return vec2(-1.0);
+        h = sqrt(h);
+        return vec2(max(0.0, -b - h), -b + h);
+      }
+
+      void main() {
+        if (uSteps <= 0) discard;
+        vec3 rd = normalize(vWorldPos - uCamPos);
+        vec2 hit = intersectSphere(uCamPos, rd, uCenter, uRadius);
+        if (hit.y <= hit.x) discard;
+
+        float stepSize = (hit.y - hit.x) / float(uSteps);
+        float t = hit.x + stepSize * hash31(vWorldPos * 100.0);
+        vec4 accum = vec4(0.0);
+
+        for (int i = 0; i < 128; i++) {
+          if (i >= uSteps || accum.a > 0.96) break;
+          vec3 pos = uCamPos + rd * t;
+          vec3 rel = (pos - uCenter) / uRadius;
+          float radial = length(rel);
+
+          float density = fbmWarped(rel * 2.6);
+          if (uNebulaType == 3) {
+            // Planetary nebula hollow glowing shell
+            float shell = exp(-pow((radial - 0.58) * 6.5, 2.0));
+            density = smoothstep(0.35, 0.85, density) * shell * 1.6;
+          } else {
+            float falloff = pow(max(0.0, 1.0 - radial), 1.65);
+            density = smoothstep(0.42, 0.88, density) * falloff;
+          }
+
+          if (density > 0.005) {
+            vec3 sampleCol;
+            if (uNebulaType == 2) {
+              // Dark absorption nebula silhouette
+              sampleCol = vec3(0.015, 0.01, 0.025);
+            } else {
+              float coreGlow = exp(-radial * 2.8);
+              sampleCol = mix(uColorB, uColorA, clamp(density * 1.4 + coreGlow * 0.5, 0.0, 1.0)) * (1.25 + coreGlow);
+            }
+            float alpha = density * stepSize * (0.28 / uRadius) * 26.0;
+            alpha = clamp(alpha, 0.0, 0.45);
+            accum.rgb += (1.0 - accum.a) * sampleCol * alpha;
+            accum.a += (1.0 - accum.a) * alpha;
+          }
+          t += stepSize;
+        }
+
+        if (accum.a < 0.005) discard;
+        gl_FragColor = accum;
+      }
+    `;
+
+    // =========================================================================
+    // 10. EXOTIC OBJECTS: SUPERMASSIVE BLACK HOLE (DOPPLER DISK + JETS + LENSING)
+    //     & TRAVERSABLE WORMHOLE PORTAL
+    // =========================================================================
+    const exoticGroup = new THREE.Group();
+    scene.add(exoticGroup);
+
+    const blackHoleMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uCamPos: { value: camera.position },
+        uCenter: { value: new THREE.Vector3(0, 0, 0) },
+        uTime: { value: 0 },
+        uLensing: { value: 1.0 }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uCamPos;
+        uniform vec3 uCenter;
+        uniform float uTime;
+        uniform float uLensing;
+        varying vec3 vWorldPos;
+
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+        }
+
+        void main() {
+          vec3 ro = uCamPos - uCenter;
+          vec3 rd = normalize(vWorldPos - uCamPos);
+
+          // Raymarch curved photon trajectories around Schwarzschild event horizon (Rs = 1.6)
+          float Rs = 1.6;
+          vec3 p = ro;
+          vec3 dir = rd;
+          vec3 accum = vec3(0.0);
+          float alpha = 0.0;
+          bool swallowed = false;
+
+          float startDist = max(0.0, length(ro) - 18.0);
+          p += dir * startDist;
+          float dt = 0.24;
+
+          for (int i = 0; i < 110; i++) {
+            float r = length(p);
+            if (r < Rs) {
+              swallowed = true;
+              break;
+            }
+            if (r > 22.0 && dot(p, dir) > 0.0) break;
+
+            // Gravitational light bending deflection
+            if (uLensing > 0.5) {
+              vec3 grav = -normalize(p) * (2.55 * Rs / (r * r + 0.15));
+              dir = normalize(dir + grav * dt);
+            }
+
+            vec3 nextP = p + dir * dt;
+
+            // Equatorial Accretion Disk intersection (y = 0 plane)
+            if ((p.y > 0.0 && nextP.y <= 0.0) || (p.y < 0.0 && nextP.y >= 0.0)) {
+              float frac = abs(p.y) / (abs(p.y) + abs(nextP.y) + 1e-5);
+              vec3 hit = mix(p, nextP, frac);
+              float diskR = length(hit.xz);
+              if (diskR > Rs * 1.45 && diskR < 11.5) {
+                float angle = atan(hit.z, hit.x);
+                float keplerAngle = angle + uTime * (4.2 / pow(diskR, 0.85));
+                float rings = 0.55 + 0.45 * sin(diskR * 5.2 - noise(vec2(keplerAngle * 2.0, diskR)) * 4.0);
+                float turb = noise(vec2(keplerAngle * 3.0, diskR * 1.8));
+                float radialFade = smoothstep(Rs * 1.45, Rs * 2.1, diskR) * smoothstep(11.5, 4.0, diskR);
+
+                // Relativistic Doppler beaming (approaching side blue-shifted & brighter)
+                vec3 tangent = normalize(vec3(-hit.z, 0.0, hit.x));
+                float doppler = dot(tangent, -rd);
+                float beamBoost = pow(clamp(1.0 + doppler * 0.55, 0.35, 1.85), 2.1);
+
+                vec3 hotInner = vec3(1.4, 1.75, 2.5);
+                vec3 warmOuter = vec3(2.1, 0.75, 0.22);
+                vec3 diskCol = mix(warmOuter, hotInner, smoothstep(8.5, 2.3, diskR));
+                diskCol = mix(diskCol, vec3(0.7, 1.2, 2.4), clamp(doppler * 0.5, 0.0, 0.6));
+
+                float intensity = radialFade * rings * (0.5 + 0.7 * turb) * beamBoost * 1.65;
+                accum += (1.0 - alpha) * diskCol * intensity;
+                alpha = min(1.0, alpha + intensity * 0.75);
+              }
+            }
+
+            // Photon Ring glow right outside event horizon
+            if (r > Rs && r < Rs * 1.32) {
+              float ringGlow = exp(-(r - Rs) * 9.0) * 0.14;
+              accum += (1.0 - alpha) * vec3(1.6, 1.3, 0.9) * ringGlow;
+              alpha = min(1.0, alpha + ringGlow);
+            }
+
+            // Bipolar Relativistic Jets along Y axis
+            float cylR = length(p.xz);
+            float jetWidth = 0.25 + abs(p.y) * 0.09;
+            if (abs(p.y) > Rs * 1.1 && abs(p.y) < 17.5 && cylR < jetWidth) {
+              float jetCore = exp(-pow(cylR / jetWidth, 2.0) * 3.5);
+              float jetFade = smoothstep(17.5, 2.0, abs(p.y));
+              float pulse = 0.75 + 0.25 * sin(abs(p.y) * 2.5 - uTime * 9.0);
+              vec3 jetCol = vec3(0.45, 0.85, 2.3) * jetCore * jetFade * pulse * 0.14;
+              accum += (1.0 - alpha) * jetCol;
+              alpha = min(1.0, alpha + length(jetCol) * 0.25);
+            }
+
+            p = nextP;
+          }
+
+          if (swallowed) {
+            // Pure black shadow of the event horizon surrounded by lensed accretion light
+            gl_FragColor = vec4(accum, 1.0);
+          } else {
+            if (alpha < 0.01) discard;
+            gl_FragColor = vec4(accum, alpha);
+          }
+        }
+      `
+    });
+    const blackHoleMesh = new THREE.Mesh(new THREE.SphereGeometry(18, 32, 24), blackHoleMat);
+    exoticGroup.add(blackHoleMesh);
+
+    // Traversable Wormhole Portal (shows an alternate colorful intergalactic vista through its throat)
+    const wormholeMat = new THREE.ShaderMaterial({
+      transparent: true,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uSeed: { value: state.seed * 0.01 }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vNormal = normalize(mat3(modelMatrix) * normal);
+          vViewDir = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uSeed;
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+        }
+
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+
+          // Gravitational lensing refraction into another universe sector
+          vec3 refracted = refract(-vViewDir, vNormal, 0.68);
+          float swirl = atan(p.y, p.x) + (1.0 / (r + 0.18)) * 1.4 - uTime * 0.7;
+          vec2 portalUv = refracted.xy * 2.5 + vec2(cos(swirl), sin(swirl)) * (1.0 - r) + uSeed;
+
+          float neb = noise(portalUv * 3.0) * 0.6 + noise(portalUv * 7.5) * 0.4;
+          vec3 otherUniverse = mix(vec3(0.05, 0.25, 0.55), vec3(1.2, 0.45, 0.85), smoothstep(0.3, 0.85, neb));
+          // Distant stars inside wormhole throat
+          float starGrid = hash(floor(portalUv * 38.0));
+          if (starGrid > 0.96) otherUniverse += vec3(1.6, 1.8, 2.2);
+
+          // Einstein Ring Rim Glow
+          float rim = smoothstep(0.68, 0.96, r) * smoothstep(1.0, 0.93, r);
+          vec3 rimCol = vec3(0.45, 0.95, 1.9) * rim * 2.2;
+          float alpha = smoothstep(1.0, 0.92, r);
+          gl_FragColor = vec4(otherUniverse * (1.0 - rim * 0.5) + rimCol, alpha);
+        }
+      `
+    });
+    const wormholeMesh = new THREE.Mesh(new THREE.SphereGeometry(2.6, 40, 32), wormholeMat);
+    exoticGroup.add(wormholeMesh);
+
+    // =========================================================================
+    // 11. INTERACTIVE STAR SYSTEMS, PLANETS, ATMOSPHERES, RINGS, MOONS & PULSARS
+    // =========================================================================
+    const systemsGroup = new THREE.Group();
+    scene.add(systemsGroup);
+
+    const pointsOfInterest = []; // Clickable / Navigable objects
+    const animatedSystems = [];
+
+    // Custom Procedural Planet Surface + Night City Lights + Clouds Shader
+    function createPlanetMaterial(planetType, baseColA, baseColB, hasCities, seedOffset) {
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          uSunPos: { value: new THREE.Vector3() },
+          uPlanetPos: { value: new THREE.Vector3() },
+          uColorA: { value: baseColA },
+          uColorB: { value: baseColB },
+          uType: { value: planetType }, // 0=rocky, 1=gas, 2=ice, 3=lava, 4=ocean, 5=earthlike
+          uHasCities: { value: hasCities ? 1.0 : 0.0 },
+          uTime: { value: 0 },
+          uSeed: { value: seedOffset }
+        },
+        vertexShader: `
+          varying vec3 vNormalWorld;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          void main() {
+            vLocalPos = position;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vNormalWorld = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uSunPos;
+          uniform vec3 uColorA;
+          uniform vec3 uColorB;
+          uniform float uType;
+          uniform float uHasCities;
+          uniform float uTime;
+          uniform float uSeed;
+
+          varying vec3 vNormalWorld;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+
+          float hash31(vec3 p) {
+            p = fract(p * 0.1031);
+            p += dot(p, p.yzx + 33.33);
+            return fract((p.x + p.y) * p.z);
+          }
+
+          float noise3(vec3 p) {
+            vec3 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x),
+                  mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+              mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                  mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z
+            );
+          }
+
+          float fbm(vec3 p) {
+            float v = 0.0, a = 0.5;
+            for (int i = 0; i < 5; i++) { v += a * noise3(p); p *= 2.08; a *= 0.5; }
+            return v;
+          }
+
+          void main() {
+            vec3 n = normalize(vNormalWorld);
+            vec3 pos = normalize(vLocalPos);
+            vec3 toSun = normalize(uSunPos - vWorldPos);
+            float ndotl = dot(n, toSun);
+            float dayFactor = smoothstep(-0.08, 0.18, ndotl);
+
+            vec3 albedo = uColorA;
+            vec3 emissive = vec3(0.0);
+            float specPower = 0.0;
+
+            if (abs(uType - 1.0) < 0.2) {
+              // Gas Giant with Latitudinal Bands & Great Anticyclonic Storm Vortex
+              float turb = fbm(pos * 5.0 + vec3(uSeed, uTime * 0.02, 0.0));
+              float bands = sin(pos.y * 18.0 + turb * 4.5) * 0.5 + 0.5;
+              albedo = mix(uColorA, uColorB, bands);
+              // Storm eye
+              float stormD = length(pos - normalize(vec3(0.7, -0.25, 0.6)));
+              if (stormD < 0.24) {
+                float swirl = sin(stormD * 45.0 - uTime * 0.5);
+                albedo = mix(albedo, vec3(1.15, 0.55, 0.35), (1.0 - stormD / 0.24) * (0.6 + 0.4 * swirl));
+              }
+            } else if (abs(uType - 3.0) < 0.2) {
+              // Volcanic Lava World with Glowing Tectonic Fissures
+              float crust = fbm(pos * 6.5 + vec3(uSeed));
+              float crack = smoothstep(0.46, 0.38, abs(crust - 0.5));
+              albedo = mix(vec3(0.08, 0.06, 0.07), uColorA, crust);
+              emissive = vec3(2.4, 0.65, 0.12) * crack * (0.8 + 0.2 * sin(uTime * 2.0 + crust * 12.0));
+            } else if (abs(uType - 5.0) < 0.2 || abs(uType - 4.0) < 0.2) {
+              // Earth-like / Ocean World with Continents, Specular Seas, Clouds & Night City Lights
+              float h = fbm(pos * 4.2 + vec3(uSeed));
+              float landMask = smoothstep(0.48, 0.52, h);
+              vec3 oceanCol = vec3(0.03, 0.16, 0.42);
+              vec3 landCol = mix(uColorA, uColorB, smoothstep(0.52, 0.78, h));
+              // Polar ice caps
+              float polar = smoothstep(0.76, 0.90, abs(pos.y) + (h - 0.5) * 0.15);
+              albedo = mix(mix(oceanCol, landCol, landMask), vec3(0.92, 0.96, 1.0), polar);
+              specPower = (1.0 - landMask) * (1.0 - polar) * 0.85;
+
+              // Dynamic Cloud Layer
+              float clouds = smoothstep(0.53, 0.78, fbm(pos * 5.8 + vec3(uTime * 0.015, uSeed, 0.0)));
+              albedo = mix(albedo, vec3(0.98, 0.99, 1.0), clouds * 0.82);
+
+              // Night-side city lights along coastlines
+              if (uHasCities > 0.5 && ndotl < 0.05) {
+                float coast = smoothstep(0.56, 0.49, h) * landMask;
+                float cityNoise = smoothstep(0.66, 0.82, noise3(pos * 65.0 + vec3(uSeed)));
+                float nightMask = smoothstep(0.05, -0.25, ndotl);
+                emissive += vec3(1.8, 1.25, 0.45) * coast * cityNoise * nightMask * (1.0 - clouds * 0.6);
+              }
+            } else {
+              // Rocky / Ice Planet with Craters
+              float n = fbm(pos * 6.0 + vec3(uSeed));
+              float craters = abs(noise3(pos * 18.0 + vec3(uSeed)) - 0.5);
+              albedo = mix(uColorA, uColorB, n) * (0.75 + 0.5 * craters);
+            }
+
+            // Specular ocean glint
+            vec3 viewDir = normalize(cameraPosition - vWorldPos);
+            vec3 halfVec = normalize(toSun + viewDir);
+            float spec = pow(max(0.0, dot(n, halfVec)), 42.0) * specPower * dayFactor;
+
+            // Polar Aurora Borealis on magnetized worlds
+            if (uType > 3.5 && abs(pos.y) > 0.68 && abs(pos.y) < 0.88) {
+              float aurWave = sin(atan(pos.z, pos.x) * 7.0 + uTime * 2.2) * 0.5 + 0.5;
+              emissive += vec3(0.15, 1.45, 0.75) * aurWave * 0.45 * (1.0 - dayFactor * 0.6);
+            }
+
+            vec3 lit = albedo * (0.04 + dayFactor * 1.35) + vec3(1.0, 0.95, 0.85) * spec + emissive;
+            gl_FragColor = vec4(lit, 1.0);
+          }
+        `
+      });
+    }
+
+    // Rayleigh/Mie Atmospheric Scattering Halo Shell
+    function createAtmosphereMaterial(atmColor) {
+      return new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.BackSide,
+        uniforms: {
+          uSunPos: { value: new THREE.Vector3() },
+          uColor: { value: atmColor }
+        },
+        vertexShader: `
+          varying vec3 vNormalWorld;
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vNormalWorld = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uSunPos;
+          uniform vec3 uColor;
+          varying vec3 vNormalWorld;
+          varying vec3 vWorldPos;
+          void main() {
+            vec3 viewDir = normalize(cameraPosition - vWorldPos);
+            vec3 toSun = normalize(uSunPos - vWorldPos);
+            float rim = pow(clamp(1.0 + dot(viewDir, vNormalWorld), 0.0, 1.0), 3.4);
+            float sunSide = smoothstep(-0.35, 0.65, dot(-vNormalWorld, toSun));
+            gl_FragColor = vec4(uColor * rim * (0.25 + 1.25 * sunSide), rim * 0.85);
+          }
+        `
+      });
+    }
+
+    // Planetary Ring with Planet Shadow Casting Shader
+    function createRingMaterial(innerR, outerR, ringColor) {
+      return new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uSunPos: { value: new THREE.Vector3() },
+          uPlanetPos: { value: new THREE.Vector3() },
+          uPlanetRadius: { value: 1.0 },
+          uInner: { value: innerR },
+          uOuter: { value: outerR },
+          uColor: { value: ringColor }
+        },
+        vertexShader: `
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+          void main() {
+            vLocalPos = position;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uSunPos;
+          uniform vec3 uPlanetPos;
+          uniform float uPlanetRadius;
+          uniform float uInner;
+          uniform float uOuter;
+          uniform vec3 uColor;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+
+          void main() {
+            float r = length(vLocalPos.xy);
+            float t = (r - uInner) / (uOuter - uInner);
+            if (t < 0.0 || t > 1.0) discard;
+
+            // Concentric Cassini-like ringlets
+            float bands = 0.55 + 0.45 * sin(t * 68.0) * cos(t * 23.0);
+            float cassiniGap = smoothstep(0.03, 0.06, abs(t - 0.62));
+            float edgeFade = smoothstep(0.0, 0.08, t) * smoothstep(1.0, 0.88, t);
+
+            // Ray-sphere shadow test from ring point toward star
+            vec3 toSun = normalize(uSunPos - vWorldPos);
+            vec3 oc = vWorldPos - uPlanetPos;
+            float b = dot(oc, toSun);
+            float shadow = 1.0;
+            if (b < 0.0) {
+              float perp2 = dot(oc, oc) - b * b;
+              if (perp2 < uPlanetRadius * uPlanetRadius) shadow = 0.08;
+            }
+
+            float alpha = bands * cassiniGap * edgeFade * 0.78;
+            gl_FragColor = vec4(uColor * shadow * 1.2, alpha);
+          }
+        `
+      });
+    }
+
+    // Star Corona Shader
+    const starCoronaMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        attribute vec3 aColor;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        void main() {
+          vUv = uv;
+          vColor = aColor;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+          float core = exp(-r * 6.5) * 2.4;
+          float halo = pow(1.0 - r, 2.8) * 0.85;
+          gl_FragColor = vec4(vColor * (core + halo), clamp(core + halo, 0.0, 1.0));
+        }
+      `
+    });
+
+    function registerPOI(obj) {
+      pointsOfInterest.push(obj);
+    }
+
+    function buildStarSystems(seed) {
+      while (systemsGroup.children.length > 0) systemsGroup.remove(systemsGroup.children[0]);
+      pointsOfInterest.length = 0;
+      animatedSystems.length = 0;
+      nebulaMaterials.length = 0;
+      while (nebulaeGroup.children.length > 0) nebulaeGroup.remove(nebulaeGroup.children[0]);
+
+      const rng = mulberry32(seed + 313);
+
+      // 1. Register Supermassive Black Hole at Galactic Core (0,0,0)
+      registerPOI({
+        id: 'smbh-core',
+        name: `${galaxyMeta.name} Core (Sagittarius-X)`,
+        type: 'SUPERMASSIVE BLACK HOLE',
+        desc: '4.3 million solar mass Kerr singularity surrounded by a Doppler-beamed plasma accretion disk and relativistic jets.',
+        temp: '1.2×10⁷ K',
+        size: '12.7M km Rs',
+        moons: 'Relativistic Jets',
+        position: new THREE.Vector3(0, 0, 0),
+        orbitRadius: 24,
+        rare: true
+      });
+
+      // 2. Register Wormhole Anomaly in outer spiral arm
+      const whPos = new THREE.Vector3(78, 3.2, -52);
+      wormholeMesh.position.copy(whPos);
+      registerPOI({
+        id: 'wormhole-1',
+        name: generateAstroName(rng, 'EINSTEIN-ROSEN '),
+        type: 'TRAVERSABLE WORMHOLE',
+        desc: 'Exotic negative-energy spacetime bridge lensing light from a distant sister galaxy.',
+        temp: '2.73 K (Hawking)',
+        size: '5.2 AU Throat',
+        moons: 'Spatial Anomaly',
+        position: whPos.clone(),
+        orbitRadius: 9,
+        rare: true
+      });
+
+      // 3. Build Volumetric Nebulae (Emission, Reflection, Dark, Planetary Shells)
+      const nebulaSpecs = [
+        { pos: new THREE.Vector3(44, 1.5, 36), rad: 22, colA: new THREE.Color(1.6, 0.35, 0.75), colB: new THREE.Color(0.35, 0.55, 1.4), type: 0, label: 'HII Emission Nebula' },
+        { pos: new THREE.Vector3(-62, -1.8, 48), rad: 26, colA: new THREE.Color(0.3, 0.85, 1.65), colB: new THREE.Color(0.15, 0.25, 0.75), type: 1, label: 'Blue Reflection Nebula' },
+        { pos: new THREE.Vector3(28, 0.6, -54), rad: 19, colA: new THREE.Color(0.1, 0.08, 0.12), colB: new THREE.Color(0.05, 0.04, 0.06), type: 2, label: 'Molecular Dark Nebula' },
+        { pos: new THREE.Vector3(-42, 2.2, -68), rad: 14, colA: new THREE.Color(0.25, 1.55, 1.15), colB: new THREE.Color(1.45, 0.45, 0.65), type: 3, label: 'Planetary Nebula Shell' },
+        { pos: new THREE.Vector3(96, -1.2, 22), rad: 24, colA: new THREE.Color(1.5, 0.55, 0.25), colB: new THREE.Color(0.85, 0.22, 0.65), type: 0, label: 'Supernova Remnant Cloud' }
+      ];
+
+      nebulaSpecs.forEach((ns, idx) => {
+        const mat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.BackSide,
+          blending: ns.type === 2 ? THREE.NormalBlending : THREE.AdditiveBlending,
+          uniforms: {
+            uCamPos: { value: camera.position },
+            uCenter: { value: ns.pos.clone() },
+            uRadius: { value: ns.rad },
+            uColorA: { value: ns.colA },
+            uColorB: { value: ns.colB },
+            uTime: { value: 0 },
+            uSteps: { value: state.cfg.raymarchSteps },
+            uNebulaType: { value: ns.type }
+          },
+          vertexShader: nebulaVertexShader,
+          fragmentShader: nebulaFragmentShader
+        });
+        nebulaMaterials.push(mat);
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(ns.rad, 24, 18), mat);
+        mesh.position.copy(ns.pos);
+        nebulaeGroup.add(mesh);
+
+        registerPOI({
+          id: `nebula-${idx}`,
+          name: generateAstroName(rng, 'NEBULA '),
+          type: ns.label.toUpperCase(),
+          desc: 'Volumetric ionized interstellar gas cloud sculpted by stellar winds and domain-warped turbulence.',
+          temp: ns.type === 2 ? '18 K' : '11,400 K',
+          size: `${(ns.rad * 2.4).toFixed(1)} ly`,
+          moons: 'Star Nursery',
+          position: ns.pos.clone(),
+          orbitRadius: ns.rad * 1.35,
+          rare: false
+        });
+      });
+
+      // 4. Build Detailed Navigable Star Systems (Single, Binary, Red Giant, Pulsar, Neutron Star)
+      const systemArchetypes = [
+        { kind: 'SOLAR',   pos: new THREE.Vector3(48, 0.8, 32),   starTemp: 5800,  starRad: 1.1, planets: 5, rare: false },
+        { kind: 'BINARY',  pos: new THREE.Vector3(-36, 1.4, 42),  starTemp: 8200,  starRad: 1.0, planets: 4, rare: true  },
+        { kind: 'PULSAR',  pos: new THREE.Vector3(64, -2.5, -28), starTemp: 28000, starRad: 0.45,planets: 2, rare: true  },
+        { kind: 'GIANT',   pos: new THREE.Vector3(-74, 0.5, -34), starTemp: 3400,  starRad: 2.3, planets: 4, rare: false },
+        { kind: 'NEUTRON', pos: new THREE.Vector3(24, -1.9, 68),  starTemp: 35000, starRad: 0.35,planets: 1, rare: true  },
+        { kind: 'BINARY',  pos: new THREE.Vector3(88, 1.8, -14),  starTemp: 11500, starRad: 1.2, planets: 6, rare: true  },
+        { kind: 'SOLAR',   pos: new THREE.Vector3(-54, -0.7, -62),starTemp: 6400,  starRad: 1.15,planets: 5, rare: false }
+      ];
+
+      systemArchetypes.forEach((arch, sIdx) => {
+        const sysRoot = new THREE.Group();
+        sysRoot.position.copy(arch.pos);
+        systemsGroup.add(sysRoot);
+
+        const sysName = generateAstroName(rng);
+        const starCol = kelvinToRGB(arch.starTemp);
+        const starMat = new THREE.MeshBasicMaterial({ color: starCol.clone().multiplyScalar(2.4) });
+        const starMesh = new THREE.Mesh(new THREE.SphereGeometry(arch.starRad, 28, 20), starMeshGeoFix(arch.starRad));
+        starMesh.material = starMat;
+        sysRoot.add(starMesh);
+
+        // Star Glow Billboard
+        const glowGeo = new THREE.PlaneGeometry(arch.starRad * 9.5, arch.starRad * 9.5);
+        const cols = new Float32Array(12);
+        for (let k = 0; k < 4; k++) { cols[k * 3] = starCol.r; cols[k * 3 + 1] = starCol.g; cols[k * 3 + 2] = starCol.b; }
+        glowGeo.setAttribute('aColor', new THREE.BufferAttribute(cols, 3));
+        const glowSprite = new THREE.Mesh(glowGeo, starCoronaMat);
+        sysRoot.add(glowSprite);
+
+        let companionStar = null;
+        let pulsarBeams = null;
+
+        if (arch.kind === 'BINARY') {
+          const compCol = kelvinToRGB(4200);
+          companionStar = new THREE.Mesh(
+            new THREE.SphereGeometry(arch.starRad * 0.72, 24, 18),
+            new THREE.MeshBasicMaterial({ color: compCol.clone().multiplyScalar(2.2) })
+          );
+          sysRoot.add(companionStar);
+        }
+
+        if (arch.kind === 'PULSAR') {
+          // Twin relativistic lighthouse radiation cones
+          pulsarBeams = new THREE.Group();
+          const beamMat = new THREE.MeshBasicMaterial({
+            color: new THREE.Color(0.55, 1.4, 2.5),
+            transparent: true,
+            opacity: 0.55,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide
+          });
+          const coneGeo = new THREE.ConeGeometry(1.8, 16, 20, 1, true);
+          const coneA = new THREE.Mesh(coneGeo, beamMat);
+          coneA.position.y = 8;
+          coneA.rotation.x = Math.PI;
+          const coneB = new THREE.Mesh(coneGeo, beamMat);
+          coneB.position.y = -8;
+          pulsarBeams.add(coneA, coneB);
+          pulsarBeams.rotation.z = 0.45;
+          sysRoot.add(pulsarBeams);
+        }
+
+        const typeLabel = arch.kind === 'BINARY' ? 'BINARY STAR SYSTEM'
+          : arch.kind === 'PULSAR' ? 'MILLISECOND PULSAR'
+          : arch.kind === 'NEUTRON' ? 'MAGNETAR / NEUTRON STAR'
+          : arch.kind === 'GIANT' ? 'M-CLASS RED GIANT SYSTEM'
+          : 'G-CLASS MAIN SEQUENCE SYSTEM';
+
+        registerPOI({
+          id: `sys-${sIdx}`,
+          name: sysName,
+          type: typeLabel,
+          desc: `Procedural planetary system with ${arch.planets} orbiting worlds and dynamic Keplerian ephemerides.`,
+          temp: `${arch.starTemp.toLocaleString()} K`,
+          size: `${arch.starRad.toFixed(2)} R☉`,
+          moons: `${arch.planets} Planets`,
+          position: arch.pos.clone(),
+          orbitRadius: 9.5,
+          rare: arch.rare
+        });
+
+        // Generate Planets around Star
+        const planetObjs = [];
+        for (let pIdx = 0; pIdx < arch.planets; pIdx++) {
+          const orbitR = arch.starRad * 2.6 + 2.2 + pIdx * 2.35;
+          const pRadius = 0.24 + rng() * 0.52;
+          const pType = pIdx === 0 && arch.starTemp > 5000 ? 3 // Inner lava world
+            : (pIdx === 1 || pIdx === 2) && arch.kind === 'SOLAR' ? 5 // Earth-like habitable zone
+            : pRadius > 0.52 ? 1 // Gas giant
+            : pIdx === arch.planets - 1 ? 2 // Outer ice world
+            : (rng() > 0.5 ? 4 : 0); // Ocean or rocky
+
+          const colA = pType === 1 ? new THREE.Color(0.85, 0.65, 0.42)
+            : pType === 2 ? new THREE.Color(0.65, 0.85, 0.98)
+            : pType === 3 ? new THREE.Color(0.35, 0.12, 0.08)
+            : pType === 5 ? new THREE.Color(0.18, 0.48, 0.22)
+            : new THREE.Color(0.55, 0.46, 0.38);
+
+          const colB = pType === 1 ? new THREE.Color(0.42, 0.28, 0.22)
+            : pType === 5 ? new THREE.Color(0.62, 0.54, 0.36)
+            : new THREE.Color(0.28, 0.25, 0.24);
+
+          const hasCities = pType === 5 && rng() > 0.35;
+          const pMat = createPlanetMaterial(pType, colA, colB, hasCities, rng() * 50);
+          const pMesh = new THREE.Mesh(new THREE.SphereGeometry(pRadius, 36, 24), pMat);
+
+          const pPivot = new THREE.Group();
+          pPivot.rotation.z = (rng() - 0.5) * 0.14;
+          sysRoot.add(pPivot);
+          pPivot.add(pMesh);
+
+          // Atmosphere Scattering Shell for Earth-like, Ocean & Gas Giants
+          if (pType === 1 || pType === 4 || pType === 5) {
+            const atmCol = pType === 1 ? new THREE.Color(0.95, 0.72, 0.45) : new THREE.Color(0.32, 0.68, 1.35);
+            const atmMesh = new THREE.Mesh(new THREE.SphereGeometry(pRadius * 1.07, 28, 20), createAtmosphereMaterial(atmCol));
+            pMesh.add(atmMesh);
+          }
+
+          // Planetary Rings with Shadow Casting on Gas Giants & Ice Giants
+          const hasRings = (pType === 1 || pType === 2) && rng() > 0.35;
+          let ringMat = null;
+          if (hasRings) {
+            const inR = pRadius * 1.45;
+            const outR = pRadius * 2.55;
+            ringMat = createRingMaterial(inR, outR, new THREE.Color(0.82, 0.74, 0.62));
+            const ringMesh = new THREE.Mesh(new THREE.RingGeometry(inR, outR, 64), ringMat);
+            ringMesh.rotation.x = Math.PI * 0.44;
+            pMesh.add(ringMesh);
+          }
+
+          // Orbiting Moons
+          const moonCount = pType === 1 ? 2 : (rng() > 0.45 ? 1 : 0);
+          const moons = [];
+          for (let m = 0; m < moonCount; m++) {
+            const mMesh = new THREE.Mesh(
+              new THREE.SphereGeometry(pRadius * 0.22, 16, 12),
+              new THREE.MeshStandardMaterial({ color: 0x9aa4b2, roughness: 0.9 })
+            );
+            pMesh.add(mMesh);
+            moons.push({ mesh: mMesh, dist: pRadius * (1.8 + m * 0.8), speed: 1.8 - m * 0.5, phase: rng() * 6.28 });
+          }
+
+          // Subtle Orbital Path Line
+          const orbitPts = [];
+          for (let k = 0; k <= 64; k++) {
+            const a = (k / 64) * Math.PI * 2;
+            orbitPts.push(new THREE.Vector3(Math.cos(a) * orbitR, 0, Math.sin(a) * orbitR));
+          }
+          const orbitLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(orbitPts),
+            new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16 })
+          );
+          pPivot.add(orbitLine);
+
+          const pName = `${sysName} ${ROMAN_NUMERALS[pIdx]}`;
+          const pTypeLabel = ['ROCKY TERRESTRIAL', 'GAS GIANT', 'CRYO-ICE WORLD', 'VOLCANIC LAVA WORLD', 'PELAGIC OCEAN WORLD', 'TERRA / BIOSPHERE WORLD'][pType];
+
+          const pObj = {
+            mesh: pMesh,
+            mat: pMat,
+            ringMat,
+            orbitR,
+            speed: 0.35 / Math.pow(orbitR, 0.75),
+            phase: rng() * Math.PI * 2,
+            moons,
+            poi: {
+              id: `planet-${sIdx}-${pIdx}`,
+              name: pName,
+              type: pTypeLabel,
+              desc: hasCities
+                ? 'Inhabited biosphere world featuring liquid oceans, dynamic weather systems, polar auroras, and nocturnal orbital megacities.'
+                : 'Procedurally generated extrasolar world following Keplerian orbital mechanics.',
+              temp: `${Math.round(arch.starTemp * 0.14 / Math.sqrt(orbitR))} K`,
+              size: `${(pRadius * 2.1).toFixed(2)} R⊕`,
+              moons: `${moonCount} Moon${moonCount === 1 ? '' : 's'}${hasRings ? ' + Rings' : ''}`,
+              position: new THREE.Vector3(),
+              orbitRadius: pRadius * 3.4,
+              rare: hasCities
+            }
+          };
+          registerPOI(pObj.poi);
+          planetObjs.push(pObj);
+        }
+
+        animatedSystems.push({
+          root: sysRoot,
+          glowSprite,
+          companionStar,
+          pulsarBeams,
+          planets: planetObjs,
+          arch
+        });
+      });
+    }
+
+    function starMeshGeoFix(r) {
+      return new THREE.SphereGeometry(r, 28, 20);
+    }
+
+    // =========================================================================
+    // 12. DYNAMIC EVENTS: GPU-INSTANCED ASTEROID BELTS, METEOR SHOWERS,
+    //     COMETS WITH ION/DUST TAILS, SUPERNOVA SHOCKWAVES, SPACECRAFT FLEETS
+    //     & ROTATING RING SPACE STATION
+    // =========================================================================
+    const dynamicGroup = new THREE.Group();
+    scene.add(dynamicGroup);
+
+    // 12A. GPU-Instanced Asteroid Belt around primary Solar System (48, 0.8, 32)
+    const ASTEROID_COUNT = 2400;
+    const asteroidGeo = new THREE.IcosahedronGeometry(0.12, 1);
+    const asteroidMat = new THREE.MeshStandardMaterial({ color: 0x7c746c, roughness: 0.88, metalness: 0.15 });
+    const asteroidMesh = new THREE.InstancedMesh(asteroidGeo, asteroidMat, ASTEROID_COUNT);
+    const asteroidData = [];
+    {
+      const rng = mulberry32(state.seed + 555);
+      for (let i = 0; i < ASTEROID_COUNT; i++) {
+        asteroidData.push({
+          r: 10.5 + rng() * 2.4,
+          angle: rng() * Math.PI * 2,
+          y: (rng() - 0.5) * 0.65,
+          scale: 0.4 + Math.pow(rng(), 2.2) * 1.8,
+          rotSpeed: (rng() - 0.5) * 2.0
+        });
+      }
+    }
+    dynamicGroup.add(asteroidMesh);
+
+    // Ambient directional + hemisphere lighting for asteroids, moons, and space station
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e1b4b, 0.65);
+    scene.add(hemiLight);
+    const corePointLight = new THREE.PointLight(0xffeedd, 2.5, 450);
+    scene.add(corePointLight);
+
+    // 12B. Rotating Torus Space Station with Blinking Navigation Strobes
+    const stationGroup = new THREE.Group();
+    stationGroup.position.set(49.5, 1.4, 33.8);
+    dynamicGroup.add(stationGroup);
+    {
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.78, roughness: 0.28 });
+      const torus = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.075, 16, 48), hullMat);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.95, 16), hullMat);
+      hub.rotation.x = Math.PI / 2;
+      stationGroup.add(torus, hub);
+      for (let s = 0; s < 4; s++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.03, 0.03), hullMat);
+        spoke.rotation.z = (s * Math.PI) / 4;
+        stationGroup.add(spoke);
+      }
+      const beacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.04, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xff3b30 })
+      );
+      beacon.position.set(0, 0, 0.52);
+      stationGroup.add(beacon);
+      stationGroup.userData.beacon = beacon;
+    }
+
+    // 12C. Spacecraft Fleets along Curved Splines with Engine Glow & Warp Flashes
+    const FLEET_COUNT = 36;
+    const fleetGeo = new THREE.ConeGeometry(0.08, 0.36, 6);
+    fleetGeo.rotateX(Math.PI / 2);
+    const fleetMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+    const fleetInstanced = new THREE.InstancedMesh(fleetGeo, fleetMat, FLEET_COUNT);
+    dynamicGroup.add(fleetInstanced);
+
+    // 12D. Comets with Ion & Dust Tails
+    const cometGroup = new THREE.Group();
+    dynamicGroup.add(cometGroup);
+    const cometCore = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+    const cometTailMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    });
+    const cometTail = new THREE.Mesh(new THREE.ConeGeometry(0.55, 5.5, 16, 1, true), cometTailMat);
+    cometTail.position.z = -2.75;
+    cometTail.rotation.x = Math.PI / 2;
+    cometGroup.add(cometCore, cometTail);
+
+    // 12E. Expanding Supernova Shockwave Shell
+    const supernovaMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: { uPhase: { value: 0 } },
+      vertexShader: `
+        varying vec3 vNormal;
+        varying vec3 vView;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vNormal = normalize(mat3(modelMatrix) * normal);
+          vView = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uPhase;
+        varying vec3 vNormal;
+        varying vec3 vView;
+        void main() {
+          float rim = pow(1.0 - abs(dot(vNormal, vView)), 2.2);
+          float fade = sin(uPhase * 3.14159);
+          vec3 col = mix(vec3(0.35, 0.85, 2.2), vec3(2.2, 0.65, 0.35), uPhase);
+          gl_FragColor = vec4(col * rim * fade * 2.2, rim * fade * 0.85);
+        }
+      `
+    });
+    const supernovaMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), supernovaMat);
+    supernovaMesh.position.set(-42, 2.2, -68);
+    dynamicGroup.add(supernovaMesh);
+
+    // 12F. Meteor Shower Streaks
+    const METEOR_COUNT = 180;
+    const meteorPositions = new Float32Array(METEOR_COUNT * 6);
+    const meteorGeo = new THREE.BufferGeometry();
+    meteorGeo.setAttribute('position', new THREE.BufferAttribute(meteorPositions, 3));
+    const meteorLines = new THREE.LineSegments(
+      meteorGeo,
+      new THREE.LineBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending })
+    );
+    dynamicGroup.add(meteorLines);
+
+    // =========================================================================
+    // 13. GPGPU RENDER-TO-TEXTURE N-BODY GALAXY COLLISION SIMULATION
+    //     Ping-pong Floating-Point RenderTargets computing mutual gravitational
+    //     acceleration of two merging spiral galaxies with tidal tails!
+    // =========================================================================
+    const GPGPUCollision = {
+      active: false,
+      texSize: 512, // 512x512 = 262,144 GPGPU simulated bodies (scales up to 1024x1024 = 1.05M on Ultra/Insane)
+      rtPosA: null,
+      rtPosB: null,
+      rtVelA: null,
+      rtVelB: null,
+      simScene: new THREE.Scene(),
+      simCam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+      simQuad: null,
+      velMat: null,
+      posMat: null,
+      pointsMesh: null,
+
+      init(qualityKey) {
+        this.dispose();
+        this.texSize = (qualityKey === 'ultra' || qualityKey === 'insane') ? 768 : (qualityKey === 'high' ? 512 : 256);
+        const N = this.texSize * this.texSize;
+
+        const rtOpts = {
+          minFilter: THREE.NearestFilter,
+          magFilter: THREE.NearestFilter,
+          format: THREE.RGBAFormat,
+          type: THREE.FloatType,
+          depthBuffer: false
+        };
+        this.rtPosA = new THREE.WebGLRenderTarget(this.texSize, this.texSize, rtOpts);
+        this.rtPosB = new THREE.WebGLRenderTarget(this.texSize, this.texSize, rtOpts);
+        this.rtVelA = new THREE.WebGLRenderTarget(this.texSize, this.texSize, rtOpts);
+        this.rtVelB = new THREE.WebGLRenderTarget(this.texSize, this.texSize, rtOpts);
+
+        // Seed two colliding disk galaxies with initial orbital velocities
+        const posData = new Float32Array(N * 4);
+        const velData = new Float32Array(N * 4);
+        const colData = new Float32Array(N * 3);
+        const uvs = new Float32Array(N * 2);
+        const rng = mulberry32(state.seed + 777);
+
+        const c1 = new THREE.Vector3(-42, 6, -18);
+        const v1 = new THREE.Vector3(2.8, -0.35, 1.4);
+        const c2 = new THREE.Vector3(46, -6, 22);
+        const v2 = new THREE.Vector3(-2.6, 0.35, -1.5);
+
+        for (let i = 0; i < N; i++) {
+          const isGal2 = i >= N / 2;
+          const center = isGal2 ? c2 : c1;
+          const bulkVel = isGal2 ? v2 : v1;
+          const r = 1.5 + Math.pow(rng(), 0.9) * 32.0;
+          const theta = rng() * Math.PI * 2;
+          const diskY = (rng() - 0.5) * 1.4;
+
+          let lx = Math.cos(theta) * r;
+          let ly = diskY;
+          let lz = Math.sin(theta) * r;
+
+          // Tilt Galaxy 2 by 38 degrees for dramatic tidal tail bridge
+          if (isGal2) {
+            const tilt = 0.66;
+            const ny = ly * Math.cos(tilt) - lz * Math.sin(tilt);
+            const nz = ly * Math.sin(tilt) + lz * Math.cos(tilt);
+            ly = ny;
+            lz = nz;
+          }
+
+          posData[i * 4] = center.x + lx;
+          posData[i * 4 + 1] = center.y + ly;
+          posData[i * 4 + 2] = center.z + lz;
+          posData[i * 4 + 3] = 1.0;
+
+          // Circular orbital velocity around respective galactic core
+          const vOrb = Math.sqrt(380.0 / (r + 2.5));
+          let vx = -Math.sin(theta) * vOrb;
+          let vy = 0;
+          let vz = Math.cos(theta) * vOrb;
+          if (isGal2) {
+            const tilt = 0.66;
+            const nvy = vy * Math.cos(tilt) - vz * Math.sin(tilt);
+            const nvz = vy * Math.sin(tilt) + vz * Math.cos(tilt);
+            vy = nvy;
+            vz = nvz;
+          }
+
+          velData[i * 4] = bulkVel.x + vx;
+          velData[i * 4 + 1] = bulkVel.y + vy;
+          velData[i * 4 + 2] = bulkVel.z + vz;
+          velData[i * 4 + 3] = 1.0;
+
+          const c = isGal2 ? new THREE.Color(1.35, 0.72, 0.35) : new THREE.Color(0.45, 0.85, 1.55);
+          colData[i * 3] = c.r;
+          colData[i * 3 + 1] = c.g;
+          colData[i * 3 + 2] = c.b;
+
+          uvs[i * 2] = ((i % this.texSize) + 0.5) / this.texSize;
+          uvs[i * 2 + 1] = (Math.floor(i / this.texSize) + 0.5) / this.texSize;
+        }
+
+        const initTexPos = new THREE.DataTexture(posData, this.texSize, this.texSize, THREE.RGBAFormat, THREE.FloatType);
+        initTexPos.needsUpdate = true;
+        const initTexVel = new THREE.DataTexture(velData, this.texSize, this.texSize, THREE.RGBAFormat, THREE.FloatType);
+        initTexVel.needsUpdate = true;
+
+        const copyMat = new THREE.MeshBasicMaterial({ map: initTexPos });
+        this.simQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMat);
+        this.simScene.add(this.simQuad);
+
+        renderer.setRenderTarget(this.rtPosA);
+        renderer.render(this.simScene, this.simCam);
+        copyMat.map = initTexVel;
+        renderer.setRenderTarget(this.rtVelA);
+        renderer.render(this.simScene, this.simCam);
+        renderer.setRenderTarget(null);
+
+        const quadVert = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+        // Velocity Integration Shader (Two interacting dark-matter/supermassive cores + sampled N-body field)
+        this.velMat = new THREE.ShaderMaterial({
+          uniforms: {
+            tPos: { value: null },
+            tVel: { value: null },
+            uDt: { value: 0.016 },
+            uCore1: { value: c1.clone() },
+            uCore2: { value: c2.clone() }
+          },
+          vertexShader: quadVert,
+          fragmentShader: `
+            uniform sampler2D tPos;
+            uniform sampler2D tVel;
+            uniform float uDt;
+            uniform vec3 uCore1;
+            uniform vec3 uCore2;
+            varying vec2 vUv;
+            void main() {
+              vec3 pos = texture2D(tPos, vUv).xyz;
+              vec3 vel = texture2D(tVel, vUv).xyz;
+
+              vec3 d1 = uCore1 - pos;
+              vec3 d2 = uCore2 - pos;
+              float r1 = length(d1) + 2.8;
+              float r2 = length(d2) + 2.8;
+              vec3 acc = d1 * (390.0 / (r1 * r1 * r1)) + d2 * (390.0 / (r2 * r2 * r2));
+
+              // Sample neighbor star mass clumps in GPGPU texture for tidal self-gravity
+              for (int k = 0; k < 8; k++) {
+                vec2 sUv = fract(vUv + vec2(float(k) * 0.137, float(k) * 0.293));
+                vec3 other = texture2D(tPos, sUv).xyz;
+                vec3 diff = other - pos;
+                float dist = length(diff) + 3.5;
+                acc += diff * (18.0 / (dist * dist * dist));
+              }
+
+              vel += acc * uDt;
+              gl_FragColor = vec4(vel, 1.0);
+            }
+          `
+        });
+
+        this.posMat = new THREE.ShaderMaterial({
+          uniforms: {
+            tPos: { value: null },
+            tVel: { value: null },
+            uDt: { value: 0.016 }
+          },
+          vertexShader: quadVert,
+          fragmentShader: `
+            uniform sampler2D tPos;
+            uniform sampler2D tVel;
+            uniform float uDt;
+            varying vec2 vUv;
+            void main() {
+              vec3 pos = texture2D(tPos, vUv).xyz;
+              vec3 vel = texture2D(tVel, vUv).xyz;
+              pos += vel * uDt;
+              gl_FragColor = vec4(pos, 1.0);
+            }
+          `
+        });
+
+        const renderGeo = new THREE.BufferGeometry();
+        renderGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+        renderGeo.setAttribute('aGpuUv', new THREE.BufferAttribute(uvs, 2));
+        renderGeo.setAttribute('aColor', new THREE.BufferAttribute(colData, 3));
+
+        const renderMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          uniforms: {
+            tPos: { value: this.rtPosA.texture },
+            uPixelRatio: { value: renderer.getPixelRatio() }
+          },
+          vertexShader: `
+            attribute vec2 aGpuUv;
+            attribute vec3 aColor;
+            uniform sampler2D tPos;
+            uniform float uPixelRatio;
+            varying vec3 vColor;
+            void main() {
+              vec3 pos = texture2D(tPos, aGpuUv).xyz;
+              vColor = aColor;
+              vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+              gl_PointSize = clamp((72.0 * uPixelRatio) / max(1.0, -mv.z), 1.2, 10.0);
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: `
+            varying vec3 vColor;
+            void main() {
+              vec2 c = gl_PointCoord - 0.5;
+              float r2 = dot(c, c) * 4.0;
+              if (r2 > 1.0) discard;
+              float a = exp(-r2 * 4.0);
+              gl_FragColor = vec4(vColor * a * 1.4, a * 0.72);
+            }
+          `
+        });
+
+        this.pointsMesh = new THREE.Points(renderGeo, renderMat);
+        this.pointsMesh.frustumCulled = false;
+        scene.add(this.pointsMesh);
+
+        this.core1 = c1;
+        this.coreVel1 = v1;
+        this.core2 = c2;
+        this.coreVel2 = v2;
+      },
+
+      step(dt) {
+        if (!this.active || !this.rtPosA) return;
+        const subDt = Math.min(0.03, dt * 0.85);
+        if (subDt <= 0) return;
+
+        // Integrate two galactic nuclei mutual orbit
+        const diff = new THREE.Vector3().subVectors(this.core2, this.core1);
+        const dist = diff.length() + 6.0;
+        const force = diff.multiplyScalar(780.0 / (dist * dist * dist));
+        this.coreVel1.addScaledVector(force, subDt);
+        this.coreVel2.addScaledVector(force, -subDt);
+        this.core1.addScaledVector(this.coreVel1, subDt);
+        this.core2.addScaledVector(this.coreVel2, subDt);
+
+        // Pass 1: Velocity ping-pong
+        this.simQuad.material = this.velMat;
+        this.velMat.uniforms.tPos.value = this.rtPosA.texture;
+        this.velMat.uniforms.tVel.value = this.rtVelA.texture;
+        this.velMat.uniforms.uDt.value = subDt;
+        this.velMat.uniforms.uCore1.value.copy(this.core1);
+        this.velMat.uniforms.uCore2.value.copy(this.core2);
+        renderer.setRenderTarget(this.rtVelB);
+        renderer.render(this.simScene, this.simCam);
+        [this.rtVelA, this.rtVelB] = [this.rtVelB, this.rtVelA];
+
+        // Pass 2: Position ping-pong
+        this.simQuad.material = this.posMat;
+        this.posMat.uniforms.tPos.value = this.rtPosA.texture;
+        this.posMat.uniforms.tVel.value = this.rtVelA.texture;
+        this.posMat.uniforms.uDt.value = subDt;
+        renderer.setRenderTarget(this.rtPosB);
+        renderer.render(this.simScene, this.simCam);
+        [this.rtPosA, this.rtPosB] = [this.rtPosB, this.rtPosA];
+
+        this.pointsMesh.material.uniforms.tPos.value = this.rtPosA.texture;
+        renderer.setRenderTarget(null);
+      },
+
+      dispose() {
+        if (this.pointsMesh) {
+          scene.remove(this.pointsMesh);
+          this.pointsMesh.geometry.dispose();
+          this.pointsMesh = null;
+        }
+        [this.rtPosA, this.rtPosB, this.rtVelA, this.rtVelB].forEach(rt => rt && rt.dispose());
+      }
+    };
+
+    // =========================================================================
+    // 14. CAMERA FLIGHT CONTROLLER, ORBIT MODE, AUTOPILOT & RAYCAST SELECTION
+    // =========================================================================
+    const keys = {};
+    const velocity = new THREE.Vector3();
+    let isDragging = false;
+    let dragMoved = false;
+    let lastMouseX = 0, lastMouseY = 0;
+    const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (state.introActive) endIntro();
+        state.warpFactor = 1.0;
+      }
+      if (e.code === 'KeyH') toggleHUD();
+      if (e.code === 'KeyM') toggleMap();
+      if (e.code === 'KeyP') togglePhotoMode();
+      if (e.code === 'KeyC') toggleAutopilot();
+      if (e.code === 'Digit1') applyQualityPreset('low');
+      if (e.code === 'Digit2') applyQualityPreset('medium');
+      if (e.code === 'Digit3') applyQualityPreset('high');
+      if (e.code === 'Digit4') applyQualityPreset('ultra');
+      if (e.code === 'Digit5') applyQualityPreset('insane');
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    canvas.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      dragMoved = false;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (isDragging) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        if (Math.hypot(dx, dy) > 3) dragMoved = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        if (state.introActive) endIntro();
+        if (state.autopilot) toggleAutopilot(false);
+
+        if (state.orbitTarget) {
+          state.orbitTheta -= dx * 0.005;
+          state.orbitPhi = Math.max(0.12, Math.min(Math.PI - 0.12, state.orbitPhi - dy * 0.005));
+        } else {
+          euler.setFromQuaternion(camera.quaternion);
+          euler.y -= dx * 0.0024;
+          euler.x = Math.max(-Math.PI * 0.49, Math.min(Math.PI * 0.49, euler.x - dy * 0.0024));
+          camera.quaternion.setFromEuler(euler);
+        }
+      } else {
+        updateHoverPOI(e.clientX, e.clientY);
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (isDragging && !dragMoved) {
+        if (state.introActive) {
+          endIntro();
+        } else if (state.hoveredPOI) {
+          selectPOI(state.hoveredPOI);
+        }
+      }
+      isDragging = false;
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (state.introActive) endIntro();
+      if (state.orbitTarget) {
+        state.orbitDistance = Math.max(0.6, Math.min(400, state.orbitDistance * (e.deltaY > 0 ? 1.12 : 0.88)));
+      } else {
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        velocity.addScaledVector(forward, (e.deltaY < 0 ? 1 : -1) * 18);
+      }
+    }, { passive: false });
+
+    // Touch Support for Mobile/Tablet
+    let lastTouchDist = 0;
+    canvas.addEventListener('touchstart', (e) => {
+      if (state.introActive) endIntro();
+      if (e.touches.length === 1) {
+        isDragging = true;
+        dragMoved = false;
+        lastMouseX = e.touches[0].clientX;
+        lastMouseY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        lastTouchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1 && isDragging) {
+        const dx = e.touches[0].clientX - lastMouseX;
+        const dy = e.touches[0].clientY - lastMouseY;
+        lastMouseX = e.touches[0].clientX;
+        lastMouseY = e.touches[0].clientY;
+        if (state.orbitTarget) {
+          state.orbitTheta -= dx * 0.006;
+          state.orbitPhi = Math.max(0.15, Math.min(Math.PI - 0.15, state.orbitPhi - dy * 0.006));
+        } else {
+          euler.setFromQuaternion(camera.quaternion);
+          euler.y -= dx * 0.003;
+          euler.x = Math.max(-1.5, Math.min(1.5, euler.x - dy * 0.003));
+          camera.quaternion.setFromEuler(euler);
+        }
+      } else if (e.touches.length === 2) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        const delta = dist - lastTouchDist;
+        lastTouchDist = dist;
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        velocity.addScaledVector(forward, delta * 0.45);
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', () => { isDragging = false; });
+
+    function endIntro() {
+      if (!state.introActive) return;
+      state.introActive = false;
+      const ov = document.getElementById('intro-overlay');
+      ov.style.opacity = '0';
+      setTimeout(() => ov.classList.add('hidden'), 1000);
+    }
+
+    // Screen-space proximity hover detection for Points of Interest
+    const projVec = new THREE.Vector3();
+    function updateHoverPOI(mx, my) {
+      let best = null;
+      let bestDist = 44; // pixels
+      for (let i = 0; i < pointsOfInterest.length; i++) {
+        const poi = pointsOfInterest[i];
+        projVec.copy(poi.position).project(camera);
+        if (projVec.z < 0 || projVec.z > 1) continue;
+        const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+        const d = Math.hypot(sx - mx, sy - my);
+        if (d < bestDist) {
+          bestDist = d;
+          best = poi;
+        }
+      }
+      state.hoveredPOI = best;
+      canvas.style.cursor = best ? 'pointer' : 'grab';
+    }
+
+    function selectPOI(poi) {
+      state.selectedPOI = poi;
+      document.getElementById('object-card').classList.remove('hidden');
+      document.getElementById('obj-type').textContent = poi.type;
+      document.getElementById('obj-name').textContent = poi.name;
+      document.getElementById('obj-desc').textContent = poi.desc;
+      document.getElementById('obj-temp').textContent = poi.temp;
+      document.getElementById('obj-size').textContent = poi.size;
+      document.getElementById('obj-moons').textContent = poi.moons;
+
+      if (poi.rare && !state.discoveries.has(poi.id)) {
+        state.discoveries.add(poi.id);
+        renderDiscoveryLog();
+        showToast(`ANOMALY CATALOGED: ${poi.name}`);
+      }
+    }
+
+    function flyToPOI(poi) {
+      if (!poi) return;
+      selectPOI(poi);
+      state.autopilot = false;
+      updateModeBadge();
+      state.orbitTarget = poi;
+      state.orbitDistance = poi.orbitRadius || 12;
+      state.flyGoal = poi;
+      state.warpFactor = 0.85;
+    }
+
+    function renderDiscoveryLog() {
+      const list = document.getElementById('discovery-list');
+      const rarePOIs = pointsOfInterest.filter(p => p.rare);
+      document.getElementById('discovery-count').textContent = `${state.discoveries.size} / ${rarePOIs.length}`;
+      if (state.discoveries.size === 0) return;
+      list.innerHTML = '';
+      rarePOIs.forEach(poi => {
+        if (!state.discoveries.has(poi.id)) return;
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-slate-900/75 px-2 py-1 rounded border border-sky-500/20 hover:border-sky-400 cursor-pointer';
+        row.innerHTML = `<span class="truncate text-sky-200">${poi.name}</span><span class="text-[9px] text-amber-300 ml-1">JUMP</span>`;
+        row.onclick = () => flyToPOI(poi);
+        list.appendChild(row);
+      });
+    }
+
+    // =========================================================================
+    // 15. GALAXY MAP (M KEY) & EDGE RADAR COMPASS
+    // =========================================================================
+    const mapCanvas = document.getElementById('galaxy-map-canvas');
+    const mapCtx = mapCanvas.getContext('2d');
+    const radarCanvas = document.getElementById('radar-overlay');
+    const radarCtx = radarCanvas.getContext('2d');
+
+    function drawGalaxyMap() {
+      const rect = mapCanvas.getBoundingClientRect();
+      mapCanvas.width = rect.width * 2;
+      mapCanvas.height = rect.height * 2;
+      const w = mapCanvas.width, h = mapCanvas.height;
+      const cx = w / 2, cy = h / 2;
+      const scale = (w * 0.44) / 185;
+
+      mapCtx.fillStyle = '#030611';
+      mapCtx.fillRect(0, 0, w, h);
+
+      // Coordinate grid rings
+      mapCtx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      mapCtx.lineWidth = 2;
+      [45, 90, 135, 180].forEach(r => {
+        mapCtx.beginPath();
+        mapCtx.arc(cx, cy, r * scale, 0, Math.PI * 2);
+        mapCtx.stroke();
+      });
+
+      // Spiral arm schematic curves
+      for (let arm = 0; arm < galaxyMeta.arms; arm++) {
+        mapCtx.beginPath();
+        mapCtx.strokeStyle = 'rgba(125, 211, 252, 0.25)';
+        mapCtx.lineWidth = 14;
+        for (let r = 12; r < 180; r += 3) {
+          const a = (arm / galaxyMeta.arms) * Math.PI * 2 + Math.log(r / 10) * 2.8 + state.simTime * 0.02;
+          const px = cx + Math.cos(a) * r * scale;
+          const py = cy + Math.sin(a) * r * scale;
+          if (r === 12) mapCtx.moveTo(px, py);
+          else mapCtx.lineTo(px, py);
+        }
+        mapCtx.stroke();
+      }
+
+      // Plot Points of Interest
+      mapCanvas._nodes = [];
+      pointsOfInterest.forEach(poi => {
+        if (poi.id.startsWith('planet-')) return;
+        const px = cx + poi.position.x * scale;
+        const py = cy + poi.position.z * scale;
+        mapCanvas._nodes.push({ poi, x: px / 2, y: py / 2 });
+
+        mapCtx.fillStyle = poi.rare ? '#fbbf24' : '#38bdf8';
+        mapCtx.beginPath();
+        mapCtx.arc(px, py, poi.rare ? 9 : 6, 0, Math.PI * 2);
+        mapCtx.fill();
+
+        mapCtx.fillStyle = '#e2e8f0';
+        mapCtx.font = '600 18px "JetBrains Mono", monospace';
+        mapCtx.fillText(poi.name, px + 12, py + 5);
+      });
+
+      // "YOU ARE HERE" Marker + Camera Heading Cone
+      const ux = cx + camera.position.x * scale;
+      const uy = cy + camera.position.z * scale;
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      const heading = Math.atan2(fwd.z, fwd.x);
+
+      mapCtx.fillStyle = 'rgba(52, 211, 153, 0.25)';
+      mapCtx.beginPath();
+      mapCtx.moveTo(ux, uy);
+      mapCtx.arc(ux, uy, 42, heading - 0.35, heading + 0.35);
+      mapCtx.closePath();
+      mapCtx.fill();
+
+      mapCtx.fillStyle = '#34d399';
+      mapCtx.beginPath();
+      mapCtx.arc(ux, uy, 9, 0, Math.PI * 2);
+      mapCtx.fill();
+      mapCtx.fillText('YOU ARE HERE', ux + 14, uy - 8);
+    }
+
+    mapCanvas.addEventListener('click', (e) => {
+      const rect = mapCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      if (!mapCanvas._nodes) return;
+      for (const node of mapCanvas._nodes) {
+        if (Math.hypot(node.x - mx, node.y - my) < 18) {
+          toggleMap(false);
+          flyToPOI(node.poi);
+          break;
+        }
+      }
+    });
+
+    function drawEdgeRadar() {
+      if (radarCanvas.width !== window.innerWidth || radarCanvas.height !== window.innerHeight) {
+        radarCanvas.width = window.innerWidth;
+        radarCanvas.height = window.innerHeight;
+      }
+      const w = radarCanvas.width, h = radarCanvas.height;
+      radarCtx.clearRect(0, 0, w, h);
+      if (!state.hudVisible || state.photoMode) return;
+
+      const margin = 44;
+      pointsOfInterest.forEach(poi => {
+        if (poi.id.startsWith('planet-')) return;
+        projVec.copy(poi.position).project(camera);
+        if (projVec.z > 1) {
+          projVec.x *= -1;
+          projVec.y *= -1;
+        }
+        const sx = (projVec.x * 0.5 + 0.5) * w;
+        const sy = (-projVec.y * 0.5 + 0.5) * h;
+        const offScreen = sx < margin || sx > w - margin || sy < margin || sy > h - margin || projVec.z > 1;
+        if (!offScreen) return;
+
+        const cx = w / 2, cy = h / 2;
+        const angle = Math.atan2(sy - cy, sx - cx);
+        const rx = Math.max(margin, Math.min(w - margin, cx + Math.cos(angle) * (w * 0.46)));
+        const ry = Math.max(margin, Math.min(h - margin, cy + Math.sin(angle) * (h * 0.44)));
+
+        radarCtx.save();
+        radarCtx.translate(rx, ry);
+        radarCtx.rotate(angle);
+        radarCtx.fillStyle = poi.rare ? 'rgba(251, 191, 36, 0.85)' : 'rgba(56, 189, 248, 0.75)';
+        radarCtx.beginPath();
+        radarCtx.moveTo(8, 0);
+        radarCtx.lineTo(-5, -5);
+        radarCtx.lineTo(-5, 5);
+        radarCtx.closePath();
+        radarCtx.fill();
+        radarCtx.restore();
+      });
+    }
+
+    // =========================================================================
+    // 16. BENCHMARK MODE (60S CINEMATIC FLIGHT + LOCALSTORAGE LEADERBOARD)
+    // =========================================================================
+    const Benchmark = {
+      elapsed: 0,
+      frameTimes: [],
+      start() {
+        if (state.benchmarking) return;
+        endIntro();
+        state.benchmarking = true;
+        state.autopilot = false;
+        state.orbitTarget = null;
+        this.elapsed = 0;
+        this.frameTimes = [];
+        document.getElementById('benchmark-banner').classList.remove('hidden');
+        document.getElementById('benchmark-banner').classList.add('flex');
+        updateModeBadge();
+      },
+      abort() {
+        state.benchmarking = false;
+        document.getElementById('benchmark-banner').classList.add('hidden');
+        document.getElementById('benchmark-banner').classList.remove('flex');
+        updateModeBadge();
+      },
+      update(dt) {
+        if (!state.benchmarking) return;
+        this.elapsed += dt;
+        this.frameTimes.push(dt * 1000);
+        const rem = Math.max(0, 60 - this.elapsed);
+        document.getElementById('bench-timer').textContent = `${rem.toFixed(1)}s`;
+        document.getElementById('bench-live-fps').textContent = `FPS: ${Math.round(1 / Math.max(0.001, dt))}`;
+
+        // Deterministic 60s stress flight path across spiral arms, nebulae, and black hole
+        const t = this.elapsed / 60;
+        const angle = t * Math.PI * 2.5;
+        const rad = 145 * (1.0 - t * 0.88) + 8;
+        const height = Math.sin(t * Math.PI * 3) * 38 * (1 - t * 0.6);
+        camera.position.set(Math.cos(angle) * rad, height, Math.sin(angle) * rad);
+        camera.lookAt(Math.cos(angle + 0.5) * 10, 0, Math.sin(angle + 0.5) * 10);
+
+        if (this.elapsed >= 60) this.finish();
+      },
+      finish() {
+        this.abort();
+        const sorted = [...this.frameTimes].sort((a, b) => a - b);
+        const avgMs = sorted.reduce((a, b) => a + b, 0) / sorted.length;
+        const avgFps = 1000 / avgMs;
+        const p99Ms = sorted[Math.floor(sorted.length * 0.99)] || avgMs;
+        const low1Fps = 1000 / p99Ms;
+        const minMs = sorted[0] || 0;
+        const maxMs = sorted[sorted.length - 1] || 0;
+
+        // Weighted GPU Score factoring resolution, star count, raymarch steps & FPS
+        const workload = (state.cfg.stars / 1e6) * 0.45 + (state.cfg.raymarchSteps / 48) * 0.35 + state.cfg.renderScale * 0.5;
+        const score = Math.round(avgFps * 115 * Math.max(0.5, workload));
+
+        document.getElementById('res-score').textContent = score.toLocaleString();
+        document.getElementById('res-avg-fps').textContent = avgFps.toFixed(1);
+        document.getElementById('res-low-fps').textContent = low1Fps.toFixed(1);
+        document.getElementById('res-minmax').textContent = `${minMs.toFixed(1)} / ${maxMs.toFixed(1)}`;
+
+        const gpuName = document.getElementById('stat-gpu').textContent.replace('GPU: ', '');
+        const board = JSON.parse(localStorage.getItem('infinite_galaxy_bench_v1') || '[]');
+        board.push({
+          gpu: gpuName,
+          preset: state.cfg.label,
+          res: `${Math.round(window.innerWidth * state.cfg.renderScale)}x${Math.round(window.innerHeight * state.cfg.renderScale)}`,
+          avgFps: avgFps.toFixed(1),
+          score
+        });
+        board.sort((a, b) => b.score - a.score);
+        const top10 = board.slice(0, 10);
+        localStorage.setItem('infinite_galaxy_bench_v1', JSON.stringify(top10));
+
+        const lbEl = document.getElementById('bench-leaderboard');
+        lbEl.innerHTML = top10.map((item, idx) => `
+          <div class="flex items-center justify-between bg-slate-900/80 px-3 py-1.5 rounded border border-slate-700/70">
+            <span class="text-sky-300 font-bold">#${idx + 1} ${item.gpu.slice(0, 24)}</span>
+            <span class="text-slate-400">${item.preset} (${item.res})</span>
+            <span class="text-emerald-400">${item.avgFps} FPS</span>
+            <span class="text-amber-300 font-bold">${item.score.toLocaleString()}</span>
+          </div>
+        `).join('');
+
+        document.getElementById('benchmark-modal').classList.remove('hidden');
+        document.getElementById('benchmark-modal').classList.add('flex');
+      }
+    };
+
+    // =========================================================================
+    // 17. UI WIRING, QUALITY SWITCHING, PHOTO MODE & ADAPTIVE RESOLUTION
+    // =========================================================================
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-msg').textContent = msg;
+      box.classList.remove('opacity-0', 'translate-y-2');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => box.classList.add('opacity-0', 'translate-y-2'), 2600);
+    }
+
+    function updateModeBadge() {
+      const badge = document.getElementById('hud-mode-badge');
+      if (state.benchmarking) badge.textContent = 'BENCHMARK';
+      else if (state.collisionMode) badge.textContent = 'GPGPU COLLISION';
+      else if (state.autopilot) badge.textContent = 'AUTOPILOT DRONE';
+      else if (state.orbitTarget) badge.textContent = 'ORBIT LOCK';
+      else badge.textContent = 'FREE FLIGHT';
+    }
+
+    function syncCustomControlsUI() {
+      document.getElementById('sl-stars').value = state.cfg.stars;
+      document.getElementById('val-stars').textContent = state.cfg.stars >= 1e6 ? `${(state.cfg.stars / 1e6).toFixed(2)}M` : `${(state.cfg.stars / 1e3).toFixed(0)}K`;
+      document.getElementById('sl-steps').value = state.cfg.raymarchSteps;
+      document.getElementById('val-steps').textContent = state.cfg.raymarchSteps;
+      document.getElementById('sl-rscale').value = state.cfg.renderScale;
+      document.getElementById('val-rscale').textContent = `${state.cfg.renderScale.toFixed(2)}x`;
+      document.getElementById('sl-bloom').value = state.cfg.bloom;
+      document.getElementById('val-bloom').textContent = state.cfg.bloom.toFixed(2);
+      document.getElementById('sl-particles').value = state.cfg.particles;
+      document.getElementById('val-particles').textContent = `${Math.round(state.cfg.particles * 100)}%`;
+
+      document.getElementById('tog-nebulae').checked = state.cfg.nebulae;
+      document.getElementById('tog-postfx').checked = state.cfg.postfx;
+      document.getElementById('tog-blackhole').checked = state.cfg.blackhole;
+      document.getElementById('tog-lensing').checked = state.cfg.lensing;
+      document.getElementById('tog-fleets').checked = state.cfg.fleets;
+      document.getElementById('tog-asteroids').checked = state.cfg.asteroids;
+
+      nebulaeGroup.visible = state.cfg.nebulae && state.cfg.raymarchSteps > 0;
+      nebulaMaterials.forEach(m => { m.uniforms.uSteps.value = state.cfg.raymarchSteps; });
+      blackHoleMesh.visible = state.cfg.blackhole;
+      blackHoleMat.uniforms.uLensing.value = state.cfg.lensing ? 1.0 : 0.0;
+      fleetInstanced.visible = state.cfg.fleets;
+      stationGroup.visible = state.cfg.fleets;
+      asteroidMesh.visible = state.cfg.asteroids;
+      cometGroup.visible = state.cfg.asteroids;
+      meteorLines.visible = state.cfg.asteroids;
+      document.getElementById('stat-scale').textContent = `${state.cfg.renderScale.toFixed(2)}x`;
+    }
+
+    function applyQualityPreset(key) {
+      if (!QUALITY_PRESETS[key]) return;
+      state.qualityKey = key;
+      state.cfg = { ...QUALITY_PRESETS[key] };
+      document.getElementById('quality-select').value = key;
+      document.getElementById('hud-preset-badge').textContent = state.cfg.label;
+      buildMainGalaxy(state.cfg.stars, state.seed);
+      buildBackgroundGalaxies(state.cfg.bgGalaxies, state.seed);
+      if (state.collisionMode) GPGPUCollision.init(key);
+      PostFX.resize();
+      syncCustomControlsUI();
+      showToast(`QUALITY PRESET: ${state.cfg.label}`);
+    }
+
+    function regenerateUniverse(newSeed) {
+      state.seed = newSeed;
+      document.getElementById('stat-seed').textContent = state.seed;
+      const url = new URL(window.location.href);
+      url.searchParams.set('seed', state.seed);
+      window.history.replaceState({}, '', url);
+
+      cosmicDomeMat.uniforms.uSeed.value = state.seed * 0.001;
+      wormholeMat.uniforms.uSeed.value = state.seed * 0.01;
+      state.discoveries.clear();
+      document.getElementById('discovery-list').innerHTML = '<div class="text-slate-400 text-[10px]">Explore or click objects to catalog anomalies...</div>';
+      document.getElementById('discovery-count').textContent = '0 / 6';
+
+      buildMainGalaxy(state.cfg.stars, state.seed);
+      buildBackgroundGalaxies(state.cfg.bgGalaxies, state.seed);
+      buildStarSystems(state.seed);
+      if (state.collisionMode) GPGPUCollision.init(state.qualityKey);
+      showToast(`GENERATED UNIVERSE SEED #${state.seed}`);
+    }
+
+    function toggleHUD() {
+      state.hudVisible = !state.hudVisible;
+      document.getElementById('hud-root').style.opacity = state.hudVisible && !state.photoMode ? '1' : '0';
+      document.getElementById('hud-root').style.pointerEvents = state.hudVisible && !state.photoMode ? 'auto' : 'none';
+    }
+
+    function toggleMap(force) {
+      state.mapOpen = force !== undefined ? force : !state.mapOpen;
+      const modal = document.getElementById('map-modal');
+      if (state.mapOpen) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        drawGalaxyMap();
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function togglePhotoMode(force) {
+      state.photoMode = force !== undefined ? force : !state.photoMode;
+      const panel = document.getElementById('photo-panel');
+      if (state.photoMode) {
+        endIntro();
+        panel.classList.remove('hidden');
+        document.getElementById('hud-root').style.opacity = '0';
+      } else {
+        panel.classList.add('hidden');
+        camera.fov = 60;
+        camera.updateProjectionMatrix();
+        if (state.hudVisible) document.getElementById('hud-root').style.opacity = '1';
+      }
+    }
+
+    function toggleAutopilot(force) {
+      state.autopilot = force !== undefined ? force : !state.autopilot;
+      if (state.autopilot) {
+        endIntro();
+        state.orbitTarget = null;
+      }
+      document.getElementById('btn-autopilot').classList.toggle('active', state.autopilot);
+      updateModeBadge();
+    }
+
+    // Bind UI Events
+    document.getElementById('skip-intro-btn').onclick = endIntro;
+    document.getElementById('btn-new-universe').onclick = () => regenerateUniverse(Math.floor(Math.random() * 899999 + 100000));
+    document.getElementById('quality-select').onchange = (e) => {
+      if (e.target.value !== 'custom') applyQualityPreset(e.target.value);
+    };
+    document.getElementById('btn-custom-panel').onclick = () => document.getElementById('custom-panel').classList.toggle('hidden');
+    document.getElementById('btn-close-custom').onclick = () => document.getElementById('custom-panel').classList.add('hidden');
+
+    document.getElementById('btn-collision').onclick = () => {
+      state.collisionMode = !state.collisionMode;
+      document.getElementById('btn-collision').classList.toggle('active', state.collisionMode);
+      galaxyGroup.visible = !state.collisionMode;
+      if (state.collisionMode) {
+        GPGPUCollision.active = true;
+        GPGPUCollision.init(state.qualityKey);
+        showToast('GPGPU N-BODY GALAXY COLLISION ENGAGED');
+      } else {
+        GPGPUCollision.active = false;
+        GPGPUCollision.dispose();
+        showToast('RETURNED TO SINGLE SPIRAL GALAXY');
+      }
+      updateModeBadge();
+    };
+
+    document.getElementById('btn-autopilot').onclick = () => toggleAutopilot();
+    document.getElementById('btn-map').onclick = () => toggleMap();
+    document.getElementById('btn-close-map').onclick = () => toggleMap(false);
+    document.getElementById('btn-photo').onclick = () => togglePhotoMode();
+    document.getElementById('btn-exit-photo').onclick = () => togglePhotoMode(false);
+    document.getElementById('btn-benchmark').onclick = () => Benchmark.start();
+    document.getElementById('btn-cancel-bench').onclick = () => Benchmark.abort();
+    document.getElementById('btn-close-bench-modal').onclick = () => {
+      document.getElementById('benchmark-modal').classList.add('hidden');
+      document.getElementById('benchmark-modal').classList.remove('flex');
+    };
+
+    document.getElementById('btn-audio').onclick = (e) => {
+      const on = audioEngine.toggle();
+      e.target.textContent = on ? 'Audio: ON' : 'Audio: OFF';
+      e.target.classList.toggle('active', on);
+    };
+
+    document.getElementById('btn-close-card').onclick = () => document.getElementById('object-card').classList.add('hidden');
+    document.getElementById('btn-fly-to').onclick = () => flyToPOI(state.selectedPOI);
+    document.getElementById('btn-release-orbit').onclick = () => {
+      state.orbitTarget = null;
+      state.flyGoal = null;
+      updateModeBadge();
+    };
+    document.getElementById('btn-warp-pulse').onclick = () => {
+      endIntro();
+      state.warpFactor = 1.0;
+    };
+
+    document.querySelectorAll('.time-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.timeScale = parseFloat(btn.dataset.time);
+      };
+    });
+
+    // Custom Sliders & Toggles
+    const markCustom = () => {
+      state.qualityKey = 'custom';
+      state.cfg.label = 'CUSTOM';
+      document.getElementById('quality-select').value = 'custom';
+      document.getElementById('hud-preset-badge').textContent = 'CUSTOM';
+    };
+    document.getElementById('sl-stars').oninput = (e) => {
+      markCustom();
+      state.cfg.stars = Number(e.target.value);
+      syncCustomControlsUI();
+    };
+    document.getElementById('sl-stars').onchange = () => buildMainGalaxy(state.cfg.stars, state.seed);
+    document.getElementById('sl-steps').oninput = (e) => { markCustom(); state.cfg.raymarchSteps = Number(e.target.value); syncCustomControlsUI(); };
+    document.getElementById('sl-rscale').oninput = (e) => { markCustom(); state.cfg.renderScale = Number(e.target.value); PostFX.resize(); syncCustomControlsUI(); };
+    document.getElementById('sl-bloom').oninput = (e) => { markCustom(); state.cfg.bloom = Number(e.target.value); syncCustomControlsUI(); };
+    document.getElementById('sl-particles').oninput = (e) => { markCustom(); state.cfg.particles = Number(e.target.value); syncCustomControlsUI(); };
+    document.getElementById('chk-adaptive').onchange = (e) => { state.adaptiveRes = e.target.checked; };
+
+    ['nebulae', 'postfx', 'blackhole', 'lensing', 'fleets', 'asteroids'].forEach(id => {
+      document.getElementById(`tog-${id}`).onchange = (e) => {
+        markCustom();
+        state.cfg[id] = e.target.checked;
+        syncCustomControlsUI();
+      };
+    });
+
+    // Photo Studio Sliders & 2X Supersampled PNG Export
+    document.getElementById('ph-fov').oninput = (e) => {
+      state.photoSettings.fov = Number(e.target.value);
+      document.getElementById('ph-fov-val').textContent = `${state.photoSettings.fov}°`;
+      camera.fov = state.photoSettings.fov;
+      camera.updateProjectionMatrix();
+    };
+    document.getElementById('ph-exp').oninput = (e) => { state.photoSettings.exposure = Number(e.target.value); document.getElementById('ph-exp-val').textContent = state.photoSettings.exposure.toFixed(2); };
+    document.getElementById('ph-bloom').oninput = (e) => { state.photoSettings.bloom = Number(e.target.value); document.getElementById('ph-bloom-val').textContent = state.photoSettings.bloom.toFixed(2); };
+    document.getElementById('ph-focus').oninput = (e) => { state.photoSettings.focus = Number(e.target.value); document.getElementById('ph-focus-val').textContent = state.photoSettings.focus; };
+    document.getElementById('ph-bokeh').oninput = (e) => { state.photoSettings.bokeh = Number(e.target.value); document.getElementById('ph-bokeh-val').textContent = state.photoSettings.bokeh.toFixed(2); };
+
+    document.getElementById('btn-capture-2x').onclick = () => {
+      const prevScale = state.cfg.renderScale;
+      state.cfg.renderScale = 2.0;
+      renderer.setSize(window.innerWidth * 2, window.innerHeight * 2, false);
+      PostFX.resize();
+      PostFX.render(scene, camera, coreScreenVec);
+      const dataUrl = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.download = `InfiniteGalaxy_Seed${state.seed}_2X.png`;
+      link.href = dataUrl;
+      link.click();
+
+      state.cfg.renderScale = prevScale;
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      PostFX.resize();
+      showToast('SAVED 2X SUPERSAMPLED ASTROPHOTO PNG');
+    };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      PostFX.resize();
+    });
+
+    // =========================================================================
+    // 18. INITIALIZE UNIVERSE & MAIN 60+ FPS ANIMATION LOOP (ZERO ALLOCATIONS)
+    // =========================================================================
+    regenerateUniverse(state.seed);
+    syncCustomControlsUI();
+
+    const dummyObj = new THREE.Object3D();
+    const tmpVecA = new THREE.Vector3();
+    const tmpVecB = new THREE.Vector3();
+    const coreScreenVec = new THREE.Vector3();
+    const solarCenter = new THREE.Vector3(48, 0.8, 32);
+
+    let lastTime = performance.now();
+    let fpsAccum = 0, fpsFrames = 0, smoothFps = 60;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(0.1, (now - lastTime) * 0.001);
+      lastTime = now;
+
+      // FPS & Adaptive Resolution Controller
+      fpsAccum += rawDt;
+      fpsFrames++;
+      if (fpsAccum >= 0.35) {
+        smoothFps = fpsFrames / fpsAccum;
+        const avgMs = (fpsAccum / fpsFrames) * 1000;
+        document.getElementById('stat-fps').textContent = Math.round(smoothFps);
+        document.getElementById('stat-fps').className = smoothFps >= 55 ? 'text-emerald-400 font-bold' : (smoothFps >= 35 ? 'text-amber-300 font-bold' : 'text-rose-400 font-bold');
+        document.getElementById('stat-ms').textContent = `${avgMs.toFixed(1)}ms`;
+        fpsAccum = 0;
+        fpsFrames = 0;
+
+        if (state.adaptiveRes && !state.photoMode) {
+          if (smoothFps < 54 && state.cfg.renderScale > 0.6) {
+            state.cfg.renderScale = Math.max(0.6, state.cfg.renderScale - 0.05);
+            PostFX.resize();
+            document.getElementById('stat-scale').textContent = `${state.cfg.renderScale.toFixed(2)}x`;
+          } else if (smoothFps > 72 && state.cfg.renderScale < 1.25) {
+            state.cfg.renderScale = Math.min(1.25, state.cfg.renderScale + 0.05);
+            PostFX.resize();
+            document.getElementById('stat-scale').textContent = `${state.cfg.renderScale.toFixed(2)}x`;
+          }
+        }
+      }
+
+      const effectiveTimeScale = state.photoMode ? 0 : state.timeScale;
+      const simDt = rawDt * effectiveTimeScale;
+      state.simTime += simDt;
+
+      // 1. Camera Navigation: Intro Sweep, Benchmark, Autopilot, Orbit Lock, or Free-Fly
+      if (state.benchmarking) {
+        Benchmark.update(rawDt);
+      } else if (state.introActive) {
+        state.introProgress += rawDt / 10.0;
+        const t = Math.min(1, state.introProgress);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const angle = -0.6 + ease * 0.95;
+        const dist = 540 * (1 - ease) + 125 * ease;
+        const elev = 280 * (1 - ease) + 34 * ease;
+        camera.position.set(Math.cos(angle) * dist, elev, Math.sin(angle) * dist);
+        camera.lookAt(0, 0, 0);
+        if (t >= 1) endIntro();
+      } else if (state.autopilot) {
+        const tourT = state.simTime * 0.085;
+        const camX = Math.cos(tourT) * 78 + Math.sin(tourT * 2.1) * 26;
+        const camY = 14 + Math.sin(tourT * 1.7) * 18;
+        const camZ = Math.sin(tourT) * 78 + Math.cos(tourT * 1.4) * 24;
+        camera.position.lerp(tmpVecA.set(camX, camY, camZ), rawDt * 1.4);
+        tmpVecB.set(Math.cos(tourT + 0.65) * 22, 0, Math.sin(tourT + 0.65) * 22);
+        camera.lookAt(tmpVecB);
+      } else if (state.orbitTarget) {
+        const targetPos = state.orbitTarget.position;
+        if (state.flyGoal) {
+          state.orbitTheta += rawDt * 0.25;
+        }
+        const ox = targetPos.x + state.orbitDistance * Math.sin(state.orbitPhi) * Math.cos(state.orbitTheta);
+        const oy = targetPos.y + state.orbitDistance * Math.cos(state.orbitPhi);
+        const oz = targetPos.z + state.orbitDistance * Math.sin(state.orbitPhi) * Math.sin(state.orbitTheta);
+        camera.position.lerp(tmpVecA.set(ox, oy, oz), Math.min(1, rawDt * 4.5));
+        camera.lookAt(targetPos);
+      } else {
+        // Free-flight WASD + Q/E Roll + Shift Boost + Space Warp
+        const boost = (keys['ShiftLeft'] || keys['ShiftRight']) ? 3.5 : 1.0;
+        const warpSpeed = state.warpFactor > 0.05 ? (1.0 + state.warpFactor * 7.5) : 1.0;
+        const accel = 42.0 * boost * warpSpeed;
+
+        tmpVecA.set(0, 0, 0);
+        if (keys['KeyW'] || keys['ArrowUp']) tmpVecA.z -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) tmpVecA.z += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) tmpVecA.x -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) tmpVecA.x += 1;
+        if (keys['KeyR']) tmpVecA.y += 1;
+        if (keys['KeyF']) tmpVecA.y -= 1;
+
+        if (tmpVecA.lengthSq() > 0) {
+          tmpVecA.normalize().applyQuaternion(camera.quaternion);
+          velocity.addScaledVector(tmpVecA, accel * rawDt);
+        }
+        if (keys['KeyQ']) camera.rotateZ(1.4 * rawDt);
+        if (keys['KeyE']) camera.rotateZ(-1.4 * rawDt);
+
+        velocity.multiplyScalar(Math.exp(-3.6 * rawDt));
+        camera.position.addScaledVector(velocity, rawDt);
+      }
+
+      if (!keys['Space']) {
+        state.warpFactor = Math.max(0, state.warpFactor - rawDt * 1.4);
+      }
+      state.speed = velocity.length();
+
+      // Keep cosmic sky dome centered on camera
+      cosmicDome.position.copy(camera.position);
+
+      // 2. Update Shader Uniforms & Orbital Mechanics
+      cosmicDomeMat.uniforms.uTime.value = state.simTime;
+      galaxyStarMaterial.uniforms.uTime.value = state.simTime;
+      dustMat.uniforms.uTime.value = state.simTime;
+      bgGalaxyMat.uniforms.uTime.value = state.simTime;
+      starCoronaMat.uniforms.uTime.value = state.simTime;
+      wormholeMat.uniforms.uTime.value = state.simTime;
+
+      blackHoleMat.uniforms.uCamPos.value.copy(camera.position);
+      blackHoleMat.uniforms.uTime.value = state.simTime;
+
+      for (let i = 0; i < nebulaMaterials.length; i++) {
+        nebulaMaterials[i].uniforms.uCamPos.value.copy(camera.position);
+        nebulaMaterials[i].uniforms.uTime.value = state.simTime;
+      }
+
+      // Animate Star Systems, Binary Companions, Pulsars, Planets & Moons
+      for (let i = 0; i < animatedSystems.length; i++) {
+        const sys = animatedSystems[i];
+        sys.glowSprite.quaternion.copy(camera.quaternion);
+
+        if (sys.companionStar) {
+          const bAngle = state.simTime * 1.4;
+          sys.companionStar.position.set(Math.cos(bAngle) * 2.1, 0, Math.sin(bAngle) * 2.1);
+        }
+        if (sys.pulsarBeams) {
+          sys.pulsarBeams.rotation.y = state.simTime * 14.0;
+        }
+
+        for (let p = 0; p < sys.planets.length; p++) {
+          const pl = sys.planets[p];
+          const ang = pl.phase + state.simTime * pl.speed;
+          pl.mesh.position.set(Math.cos(ang) * pl.orbitR, 0, Math.sin(ang) * pl.orbitR);
+          pl.mesh.rotation.y += simDt * 0.4;
+
+          pl.mesh.getWorldPosition(pl.poi.position);
+          pl.mat.uniforms.uSunPos.value.copy(sys.root.position);
+          pl.mat.uniforms.uTime.value = state.simTime;
+
+          if (pl.ringMat) {
+            pl.ringMat.uniforms.uSunPos.value.copy(sys.root.position);
+            pl.ringMat.uniforms.uPlanetPos.value.copy(pl.poi.position);
+          }
+
+          for (let m = 0; m < pl.moons.length; m++) {
+            const mn = pl.moons[m];
+            const ma = mn.phase + state.simTime * mn.speed;
+            mn.mesh.position.set(Math.cos(ma) * mn.dist, 0, Math.sin(ma) * mn.dist);
+          }
+        }
+      }
+
+      // 3. Dynamic Events Update (Asteroids, Station, Fleets, Comet, Supernova, Meteors)
+      if (state.cfg.asteroids) {
+        const activeAst = Math.floor(ASTEROID_COUNT * state.cfg.particles);
+        asteroidMesh.count = activeAst;
+        for (let i = 0; i < activeAst; i++) {
+          const a = asteroidData[i];
+          const ang = a.angle + state.simTime * 0.09;
+          dummyObj.position.set(
+            solarCenter.x + Math.cos(ang) * a.r,
+            solarCenter.y + a.y,
+            solarCenter.z + Math.sin(ang) * a.r
+          );
+          dummyObj.rotation.set(state.simTime * a.rotSpeed, ang, 0);
+          dummyObj.scale.setScalar(a.scale);
+          dummyObj.updateMatrix();
+          asteroidMesh.setMatrixAt(i, dummyObj.matrix);
+        }
+        asteroidMesh.instanceMatrix.needsUpdate = true;
+
+        // Comet orbit & sun-oriented tail scaling
+        const cAng = state.simTime * 0.22;
+        cometGroup.position.set(
+          solarCenter.x + Math.cos(cAng) * 16.5,
+          solarCenter.y + Math.sin(cAng) * 3.5,
+          solarCenter.z + Math.sin(cAng) * 9.5
+        );
+        cometGroup.lookAt(solarCenter);
+        const sunDist = cometGroup.position.distanceTo(solarCenter);
+        const tailScale = Math.max(0.4, 18.0 / sunDist);
+        cometTail.scale.set(1, tailScale, 1);
+
+        // Supernova shockwave expansion cycle
+        const snPhase = (state.simTime * 0.12) % 1.0;
+        supernovaMesh.scale.setScalar(1.0 + snPhase * 16.0);
+        supernovaMat.uniforms.uPhase.value = snPhase;
+
+        // Meteor shower streaks
+        for (let i = 0; i < METEOR_COUNT; i++) {
+          const t = ((state.simTime * 0.85 + i * 0.037) % 1.0);
+          const bx = 42 + ((i * 19) % 24) - t * 18;
+          const by = 8 - t * 12;
+          const bz = 26 + ((i * 31) % 24) - t * 16;
+          meteorPositions[i * 6] = bx;
+          meteorPositions[i * 6 + 1] = by;
+          meteorPositions[i * 6 + 2] = bz;
+          meteorPositions[i * 6 + 3] = bx + 1.1;
+          meteorPositions[i * 6 + 4] = by + 0.75;
+          meteorPositions[i * 6 + 5] = bz + 0.95;
+        }
+        meteorGeo.attributes.position.needsUpdate = true;
+      }
+
+      if (state.cfg.fleets) {
+        stationGroup.rotation.z += simDt * 0.45;
+        stationGroup.userData.beacon.visible = Math.sin(state.simTime * 8.0) > 0;
+
+        const activeShips = Math.floor(FLEET_COUNT * state.cfg.particles);
+        fleetInstanced.count = activeShips;
+        for (let i = 0; i < activeShips; i++) {
+          const lane = i % 3;
+          const ft = state.simTime * (0.14 + lane * 0.04) + i * 0.17;
+          const rad = 42 + lane * 24;
+          const sx = Math.cos(ft) * rad;
+          const sy = Math.sin(ft * 2.0 + i) * 2.2;
+          const sz = Math.sin(ft) * rad;
+          dummyObj.position.set(sx, sy, sz);
+          dummyObj.lookAt(-Math.sin(ft) * rad, sy, Math.cos(ft) * rad);
+          dummyObj.scale.setScalar(1.0);
+          dummyObj.updateMatrix();
+          fleetInstanced.setMatrixAt(i, dummyObj.matrix);
+        }
+        fleetInstanced.instanceMatrix.needsUpdate = true;
+      }
+
+      // 4. Step GPGPU N-Body Galaxy Collision if Active
+      if (state.collisionMode) {
+        GPGPUCollision.step(simDt);
+      }
+
+      // 5. Update HUD Telemetry, Selection Reticle, Radar & WebAudio
+      const camRad = Math.hypot(camera.position.x, camera.position.z);
+      document.getElementById('stat-vel').textContent = `${(state.speed * 0.42).toFixed(1)} ly/s`;
+      document.getElementById('stat-sector').textContent = camRad < 22 ? 'Galactic Core'
+        : camRad < 65 ? 'Inner Orion Spur'
+        : camRad < 125 ? 'Perseus Spiral Arm'
+        : camRad < 190 ? 'Outer Norma Rim'
+        : 'Intergalactic Void';
+
+      if (state.selectedPOI) {
+        const d = camera.position.distanceTo(state.selectedPOI.position);
+        document.getElementById('obj-dist').textContent = d < 15 ? `${(d * 0.32).toFixed(2)} AU` : `${(d * 0.18).toFixed(1)} kly`;
+      }
+
+      // Update Target Reticle Position
+      const activeReticlePOI = state.hoveredPOI || state.selectedPOI;
+      const retEl = document.getElementById('target-reticle');
+      if (activeReticlePOI && state.hudVisible && !state.photoMode) {
+        projVec.copy(activeReticlePOI.position).project(camera);
+        if (projVec.z > 0 && projVec.z < 1) {
+          retEl.classList.remove('hidden');
+          retEl.style.left = `${(projVec.x * 0.5 + 0.5) * window.innerWidth}px`;
+          retEl.style.top = `${(-projVec.y * 0.5 + 0.5) * window.innerHeight}px`;
+          document.getElementById('reticle-label').textContent = activeReticlePOI.name;
+        } else {
+          retEl.classList.add('hidden');
+        }
+      } else {
+        retEl.classList.add('hidden');
+      }
+
+      drawEdgeRadar();
+
+      // Core screen projection for anamorphic diffraction flare
+      coreScreenVec.set(0, 0, 0).project(camera);
+      const coreVisible = coreScreenVec.z > 0 && coreScreenVec.z < 1 ? 1.0 : 0.0;
+      coreScreenVec.set(coreScreenVec.x * 0.5 + 0.5, coreScreenVec.y * 0.5 + 0.5, coreVisible);
+
+      // Update WebAudio Synthesizer
+      const coreProx = Math.max(0, 1 - camera.position.length() / 45);
+      const nebProx = Math.max(0, 1 - camera.position.distanceTo(solarCenter) / 40);
+      audioEngine.update(state.speed, state.warpFactor, coreProx, nebProx);
+
+      // 6. Execute Multi-Pass HDR Render Pipeline
+      PostFX.render(scene, camera, coreScreenVec);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

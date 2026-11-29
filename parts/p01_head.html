@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Infinite Galaxy</title>
+<!--
+  INFINITE GALAXY — a real-time procedural universe explorer.
+  Single self-contained file. Three.js (ES module via CDN) + custom GLSL + GPGPU.
+  No external textures, models or audio: everything is generated from a seed.
+-->
+<style>
+:root{
+  --c:#9fe8ff; --c2:#ff9fd8; --warn:#ffcf6b;
+  --bg:rgba(5,10,20,.58); --line:rgba(159,232,255,.22); --txt:#d6f2ff; --dim:#7b9db0;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--txt);
+  font:12px/1.45 Consolas,"SF Mono",ui-monospace,Menlo,monospace;user-select:none;-webkit-user-select:none}
+#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;cursor:crosshair;touch-action:none}
+.panel{position:fixed;background:var(--bg);border:1px solid var(--line);backdrop-filter:blur(6px);
+  -webkit-backdrop-filter:blur(6px);padding:8px 10px;border-radius:3px;z-index:5}
+.panel h3{margin:0 0 6px;font-size:10px;letter-spacing:.18em;color:var(--c);font-weight:600;text-transform:uppercase}
+.hide{display:none!important}
+.hudoff .hud{display:none!important}
+.k{color:var(--dim)} .v{color:#fff} .acc{color:var(--c)} .pink{color:var(--c2)} .warn{color:var(--warn)}
+button,select{font:inherit;color:var(--txt);background:rgba(20,40,60,.55);border:1px solid var(--line);
+  padding:4px 8px;border-radius:2px;cursor:pointer;min-height:26px}
+button:hover,select:hover{border-color:var(--c);color:#fff}
+button.on{background:rgba(80,180,230,.35);border-color:var(--c)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--c);outline-offset:1px}
+input[type=range]{width:120px;accent-color:#7fd8ff}
+#stats{top:10px;left:10px;min-width:230px;max-width:calc(100vw - 20px)}
+#stats .row{display:flex;justify-content:space-between;gap:12px}
+#gpu{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom}
+#toolbar{top:10px;right:10px;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:min(560px,calc(100vw - 260px))}
+#custom{top:56px;right:10px;width:300px;max-height:calc(100vh - 80px);overflow:auto}
+#custom label,#photo label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:3px 0}
+#custom .grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin-top:6px}
+#custom .grid label{justify-content:flex-start}
+#photo{top:56px;right:10px;width:290px}
+#log{left:10px;bottom:10px;width:270px;max-height:34vh;overflow:auto}
+#log ol{margin:0;padding-left:18px} #log li{margin:2px 0}
+#radarBox{right:10px;bottom:10px;padding:6px;text-align:center}
+#radar{display:block;width:170px;height:170px}
+#info{left:50%;bottom:12px;transform:translateX(-50%);min-width:260px;max-width:min(420px,calc(100vw - 480px));pointer-events:none}
+#info .name{font-size:15px;color:#fff;letter-spacing:.05em}
+#tag{position:fixed;pointer-events:none;z-index:6;padding:2px 6px;border-left:2px solid var(--c);
+  background:rgba(0,0,0,.45);font-size:11px;transform:translate(14px,-50%);white-space:nowrap}
+#map{inset:0;margin:auto;width:min(92vw,92vh,760px);height:min(92vw,92vh,800px);z-index:8}
+#mapCanvas{width:100%;height:calc(100% - 26px);display:block;cursor:pointer}
+#help{inset:0;margin:auto;width:min(620px,94vw);height:fit-content;max-height:90vh;overflow:auto;z-index:9}
+#help table{border-collapse:collapse;width:100%} #help td{padding:2px 6px;vertical-align:top}
+#help td:first-child{color:var(--c);white-space:nowrap}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  pointer-events:none;z-index:7;opacity:0;transition:opacity 1.2s}
+#title h1{font-weight:200;letter-spacing:.6em;font-size:clamp(22px,4.5vw,56px);margin:0 0 10px;color:#eaf8ff;
+  text-shadow:0 0 30px rgba(120,200,255,.6);padding-left:.6em}
+#title p{letter-spacing:.35em;color:var(--dim);margin:0}
+#fade{position:fixed;inset:0;background:#000;pointer-events:none;z-index:10;opacity:1;transition:opacity .25s}
+#flash{position:fixed;inset:0;background:#fff;pointer-events:none;z-index:10;opacity:0}
+#bench{left:50%;top:14px;transform:translateX(-50%);width:min(420px,90vw);text-align:center;z-index:8}
+#benchBar{height:4px;background:rgba(255,255,255,.1);margin-top:6px}
+#benchBar i{display:block;height:100%;width:0;background:var(--c)}
+#results{inset:0;margin:auto;width:min(480px,94vw);height:fit-content;z-index:9}
+#results table{width:100%;border-collapse:collapse} #results td{padding:2px 4px}
+#results .score{font-size:30px;color:#fff;text-align:center;margin:6px 0;letter-spacing:.1em}
+#toast{left:50%;top:50%;transform:translate(-50%,-160%);z-index:9;pointer-events:none;opacity:0;transition:opacity .4s;
+  text-align:center;font-size:13px;letter-spacing:.08em}
+#collPanel{left:10px;top:50%;transform:translateY(-50%);width:250px}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:11;
+  color:var(--c);letter-spacing:.4em;background:#000;font-size:12px}
+#cross{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;pointer-events:none;z-index:4;opacity:.35}
+#cross:before,#cross:after{content:"";position:absolute;background:var(--c)}
+#cross:before{left:6px;top:0;width:2px;height:14px} #cross:after{top:6px;left:0;height:2px;width:14px}
+#audioHint{left:50%;bottom:64px;transform:translateX(-50%);font-size:11px;color:var(--dim);z-index:4}
+@media (max-width:760px){
+  #toolbar{max-width:calc(100vw - 20px);top:auto;bottom:196px;right:10px}
+  #stats{font-size:10px;min-width:0}
+  #info{max-width:calc(100vw - 20px);bottom:200px}
+  #log{max-height:20vh;width:200px}
+  #radar{width:120px;height:120px}
+  #custom,#photo{width:calc(100vw - 20px);top:auto;bottom:10px;max-height:60vh}
+}
+@media (prefers-reduced-motion:reduce){#title,#fade,#toast{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading">GENERATING UNIVERSE…</div>
+<div id="fade"></div>
+<div id="flash"></div>
+<div id="cross" class="hud"></div>
+<div id="tag" class="hide"></div>
+
+<!-- Intro title -->
+<div id="title"><h1>INFINITE GALAXY</h1><p id="titleSub">SEED —</p></div>
+
+<!-- Stats / telemetry -->
+<div id="stats" class="panel hud">
+  <h3>Telemetry</h3>
+  <div class="row"><span class="k">FPS</span><span><b id="fps" class="v">0</b> <span class="k" id="ms">0.0 ms</span></span></div>
+  <div class="row"><span class="k">GPU</span><span id="gpu" class="v" title="">—</span></div>
+  <div class="row"><span class="k">Quality</span><span><span id="qname" class="acc">HIGH</span> <span class="k" id="rscale">1.00×</span></span></div>
+  <div class="row"><span class="k">Seed</span><span><span id="seedv" class="v">0</span> <button id="copySeed" title="Copy share link" style="min-height:18px;padding:0 5px">⧉</button></span></div>
+  <div class="row"><span class="k">Stars</span><span id="cStars" class="v">0</span></div>
+  <div class="row"><span class="k">Galaxies · Nebulae</span><span id="cGal" class="v">0</span></div>
+  <div class="row"><span class="k">Systems · Particles</span><span id="cSys" class="v">0</span></div>
+  <div class="row"><span class="k">Time</span><span id="tscale" class="v">1×</span></div>
+  <div class="row"><span class="k">Speed</span><span id="speed" class="v">0</span></div>
+  <div class="row"><span class="k">Location</span><span id="loc" class="v">—</span></div>
+  <div class="row"><span class="k">Mode</span><span id="modev" class="pink">INTRO</span></div>
+</div>
+
+<!-- Toolbar -->
+<div id="toolbar" class="panel hud">
+  <button id="bNew" title="New Universe (U)">New Universe</button>
+  <select id="qSel" title="Quality (1–5)">
+    <option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option>
+    <option value="ultra">Ultra</option><option value="insane">Insane</option><option value="custom">Custom</option>
+  </select>
+  <button id="bCustom" title="Custom settings">Settings</button>
+  <button id="bCine" title="Cinematic autopilot (C)">Cinematic</button>
+  <button id="bColl" title="Galaxy collision (G)">Collision</button>
+  <button id="bBench" title="Benchmark (B)">Benchmark</button>
+  <button id="bPhoto" title="Photo mode (P)">Photo</button>
+  <button id="bMap" title="Galaxy map (M)">Map</button>
+  <button id="bTime" title="Time scale ([ / ], T pause)">Time 1×</button>
+  <button id="bMute" title="Mute (N)">Sound: on</button>
+  <button id="bHelp" title="Controls (?)">?</button>
+</div>
+
+<!-- Custom quality panel -->
+<div id="custom" class="panel hide">
+  <h3>Custom settings</h3>
+  <label>Stars <span><input type="range" id="sStars" min="0" max="1" step="0.001"><span id="vStars" class="v"></span></span></label>
+  <label>Galaxies <span><input type="range" id="sGals" min="20" max="2000" step="10"><span id="vGals" class="v"></span></span></label>
+  <label>Raymarch steps <span><input type="range" id="sSteps" min="8" max="192" step="4"><span id="vSteps" class="v"></span></span></label>
+  <label>Render scale <span><input type="range" id="sScale" min="0.4" max="2" step="0.05"><span id="vScale" class="v"></span></span></label>
+  <label>Bloom <span><input type="range" id="sBloom" min="0" max="3" step="0.05"><span id="vBloom" class="v"></span></span></label>
+  <label>Particle limit <span><input type="range" id="sPart" min="0.1" max="3" step="0.05"><span id="vPart" class="v"></span></span></label>
+  <div class="grid" id="toggles"></div>
+  <p class="k" style="margin:8px 0 0">Changes apply live. Collision particle count follows the particle limit.</p>
+</div>
+
+<!-- Photo mode panel -->
+<div id="photo" class="panel hide">
+  <h3>Photo mode — time frozen</h3>
+  <label>Exposure <input type="range" id="pExp" min="0.1" max="4" step="0.01"></label>
+  <label>Field of view <input type="range" id="pFov" min="10" max="110" step="1"></label>
+  <label>Bloom <input type="range" id="pBloom" min="0" max="3" step="0.05"></label>
+  <label>DOF focus <input type="range" id="pFocus" min="0" max="1" step="0.001"></label>
+  <label>DOF aperture <input type="range" id="pAper" min="0" max="1" step="0.01"></label>
+  <label>Hide HUD <input type="checkbox" id="pHud"></label>
+  <div style="display:flex;gap:6px;margin-top:6px"><button id="pSave">Save PNG (2×)</button><button id="pExit">Exit photo</button></div>
+</div>
+
+<!-- Discovery log -->
+<div id="log" class="panel hud"><h3>Discovery log <span class="k" id="logCount">0</span></h3><ol id="logList"></ol>
+  <div class="k" id="logEmpty">Nothing logged yet. Rare objects appear here when you find them.</div></div>
+
+<!-- Radar -->
+<div id="radarBox" class="panel hud"><canvas id="radar" width="340" height="340"></canvas><div id="compass" class="k">HDG 000°</div></div>
+
+<!-- Hover info card -->
+<div id="info" class="panel hud hide"><div class="name" id="iName">—</div><div class="pink" id="iType">—</div><div id="iBody"></div></div>
+
+<!-- Galaxy map -->
+<div id="map" class="panel hide"><h3>Galaxy map — click to travel · M to close</h3><canvas id="mapCanvas" width="1400" height="1400"></canvas></div>
+
+<!-- Collision mode panel -->
+<div id="collPanel" class="panel hide">
+  <h3>Galaxy collision</h3>
+  <div class="k">GPU N-body: massive bodies attract each other directly; millions of stars follow them.</div>
+  <div style="margin:6px 0"><span class="k">Massive bodies</span> <b id="colK" class="v">0</b><br>
+  <span class="k">Stars</span> <b id="colN" class="v">0</b><br><span class="k">Interactions / step</span> <b id="colI" class="v">0</b><br>
+  <span class="k">Sim time</span> <b id="colT" class="v">0</b></div>
+  <label class="k">Sim speed <input type="range" id="colSpeed" min="0" max="4" step="0.05" value="1"></label>
+  <div style="display:flex;gap:6px;margin-top:6px"><button id="colReset">Restart</button><button id="colExit">Exit (Esc)</button></div>
+</div>
+
+<!-- Benchmark progress & results -->
+<div id="bench" class="panel hide"><h3>Benchmark running — Esc to abort</h3><div id="benchTxt" class="k">0 / 60 s</div><div id="benchBar"><i></i></div></div>
+<div id="results" class="panel hide">
+  <h3>Benchmark results</h3>
+  <div class="score" id="rScore">0</div>
+  <table id="rTable"></table>
+  <h3 style="margin-top:10px">Local leaderboard</h3>
+  <table id="rBoard"></table>
+  <div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end"><button id="rAgain">Run again</button><button id="rClose">Close</button></div>
+</div>
+
+<div id="toast" class="panel"></div>
+<div id="audioHint" class="panel hud">Click or press any key to enable sound</div>
+
+<!-- Help -->
+<div id="help" class="panel hide">
+  <h3>Controls</h3>
+  <table>
+    <tr><td>Mouse drag</td><td>Look around (inertial). L toggles pointer-lock mouse look.</td></tr>
+    <tr><td>W A S D · R F</td><td>Fly forward/left/back/right · up/down</td></tr>
+    <tr><td>Q / E</td><td>Roll</td></tr>
+    <tr><td>Shift · Space</td><td>Boost · Warp speed</td></tr>
+    <tr><td>Wheel</td><td>Free-fly: speed multiplier · Orbit: zoom</td></tr>
+    <tr><td>Click</td><td>Fly smoothly to the hovered star, planet or object</td></tr>
+    <tr><td>O</td><td>Orbit the last selected object</td></tr>
+    <tr><td>C</td><td>Cinematic autopilot</td></tr>
+    <tr><td>P</td><td>Photo mode (freeze time, DOF, 2× PNG)</td></tr>
+    <tr><td>B · G</td><td>Benchmark · Galaxy collision</td></tr>
+    <tr><td>M · H</td><td>Galaxy map · Toggle HUD</td></tr>
+    <tr><td>T · [ · ]</td><td>Pause · Slower · Faster (up to 10,000×)</td></tr>
+    <tr><td>1 – 5</td><td>Quality Low → Insane</td></tr>
+    <tr><td>U · N</td><td>New universe · Mute</td></tr>
+    <tr><td>Home</td><td>Return to galaxy overview</td></tr>
+    <tr><td>Esc</td><td>Leave the current mode / close panels</td></tr>
+  </table>
+  <p class="k">Share a universe with <span class="acc">?seed=12345</span> in the URL. Everything you see is generated from that number.</p>
+  <div style="text-align:right"><button id="helpClose">Close</button></div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">

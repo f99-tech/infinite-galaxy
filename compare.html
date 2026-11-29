@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Galaxy Comparison</title>
+<!--
+  Side-by-side comparison launcher for four "Infinite Galaxy" builds.
+  The three AI-made files in ./compare/ are byte-for-byte copies of the originals and are never modified;
+  this page only loads them in a frame. Only the selected build runs at a time, so frame rates are comparable.
+-->
+<style>
+:root{--bg:#03060c;--panel:#0a1422;--line:rgba(159,232,255,.22);--txt:#d6f2ff;--dim:#7b9db0;--acc:#9fe8ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:13px/1.4 Consolas,"SF Mono",ui-monospace,monospace;overflow:hidden}
+body{display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);min-height:44px}
+header h1{font-size:11px;letter-spacing:.2em;color:var(--acc);margin:0 8px 0 0;font-weight:600}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+button,input{font:inherit;color:var(--txt);background:rgba(20,40,60,.6);border:1px solid var(--line);border-radius:3px;padding:5px 10px;min-height:30px}
+button{cursor:pointer}
+button:hover{border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.tab[aria-selected="true"]{background:rgba(80,180,230,.35);border-color:var(--acc);color:#fff}
+.tab small{color:var(--dim);margin-left:6px}
+.spacer{flex:1}
+label{color:var(--dim);display:flex;align-items:center;gap:6px}
+input{width:120px}
+#frameWrap{position:relative;flex:1;min-height:0}
+iframe{width:100%;height:100%;border:0;display:block;background:#000}
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(0,0,0,.65);border:1px solid var(--line);
+  padding:6px 12px;border-radius:3px;color:var(--dim);pointer-events:none;transition:opacity .6s;font-size:12px;white-space:nowrap}
+@media (max-width:700px){header h1{display:none} .tab small{display:none} input{width:90px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>GALAXY COMPARE</h1>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="spacer"></div>
+  <label>Seed <input id="seed" inputmode="numeric" placeholder="random"></label>
+  <button id="reload" title="Reload the selected build with this seed">Reload</button>
+  <button id="open" title="Open the selected build in its own browser tab">Open in tab</button>
+</header>
+<div id="frameWrap"><iframe id="view" title="Selected galaxy build" allow="fullscreen; autoplay; pointer-lock"></iframe></div>
+<div id="hint">Click inside the view before using the keyboard · Double-click a tab to rename it</div>
+<script>
+// The four builds. Labels can be renamed (double-click a tab); names are remembered in this browser.
+const BUILDS = [
+  { id: 'claude',  file: 'infinite-galaxy.html',                  label: 'Claude' },
+  { id: 'fileA',   file: 'compare/infinite-galaxy.html',          label: 'File A' },
+  { id: 'fileB',   file: 'compare/infinite_galaxy.html',          label: 'File B' },
+  { id: 'fileC',   file: 'compare/Infinite_Galaxy_Explorer.html', label: 'File C' },
+];
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } },
+};
+const view = document.getElementById('view'), tabs = document.getElementById('tabs'), seedIn = document.getElementById('seed');
+let current = store.get('cmp_current') || 'claude';
+seedIn.value = new URLSearchParams(location.search).get('seed') || store.get('cmp_seed') || '12345';
+
+function urlFor(b) { const s = seedIn.value.trim(); return b.file + (s ? '?seed=' + encodeURIComponent(s) : ''); }
+function render() {
+  tabs.textContent = '';
+  for (const b of BUILDS) {
+    const t = document.createElement('button');
+    t.className = 'tab'; t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(b.id === current));
+    t.textContent = store.get('cmp_label_' + b.id) || b.label;
+    const f = document.createElement('small'); f.textContent = b.file.replace('compare/', ''); t.append(f);
+    t.title = b.file;
+    t.onclick = () => select(b.id);
+    t.ondblclick = () => {
+      const name = prompt('Name for ' + b.file, store.get('cmp_label_' + b.id) || b.label);
+      if (name && name.trim()) { store.set('cmp_label_' + b.id, name.trim()); render(); }
+    };
+    tabs.append(t);
+  }
+}
+function select(id) {
+  current = id; store.set('cmp_current', id); store.set('cmp_seed', seedIn.value.trim());
+  // Replacing the src unloads the previous build, so only one is ever using the GPU.
+  view.src = 'about:blank';
+  requestAnimationFrame(() => { view.src = urlFor(BUILDS.find((b) => b.id === id)); });
+  render();
+}
+view.addEventListener('load', () => { try { view.contentWindow.focus(); } catch (e) { /* cross-origin */ } });
+document.getElementById('reload').onclick = () => select(current);
+seedIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') select(current); });
+document.getElementById('open').onclick = () => window.open(urlFor(BUILDS.find((b) => b.id === current)), '_blank');
+setTimeout(() => { document.getElementById('hint').style.opacity = 0; }, 7000);
+select(current);
+</script>
+</body>
+</html>
