@@ -2,7 +2,9 @@
 
 A real-time, fully procedural 3D galaxy explorer in a single HTML file. It's built with Three.js, custom GLSL shaders and GPU (render-to-texture) simulation, and uses no external textures, models or audio.
 
-**Open `infinite-galaxy.html` through a local web server**, or use the GitHub Pages link for this repo if it's enabled.
+**Try it live:** [the explorer](https://f99-tech.github.io/infinite-galaxy/infinite-galaxy.html) · [the AI comparison](https://f99-tech.github.io/infinite-galaxy/compare.html)
+
+To run it locally, open `infinite-galaxy.html` through any local web server.
 
 ## What's in it
 
